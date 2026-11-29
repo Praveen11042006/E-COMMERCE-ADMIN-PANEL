@@ -93,15 +93,15 @@ Ownership is always resolved from the JWT `userId`, never from a client-supplied
 
 **Auth**: `POST /auth/login`, `POST /auth/register`, `POST /auth/register/admin`, `GET /auth/me`
 
-**Products**: `GET /api/products?category=&minPrice=&maxPrice=`, `GET /api/products/{id}`, `POST/PUT/DELETE /api/products[/{id}]` (admin)
+**Products**: `GET /api/products?category=&minPrice=&maxPrice=`, `GET /api/products/paged`, `GET /api/products/stats`, `GET /api/products/{id}`, `POST /api/products`, `PUT/DELETE /api/products/{id}` (admin)
 
-**Orders**: `POST /api/orders`, `GET /api/orders` (admin), `GET /api/orders/my`, `GET /api/orders/my/{id}`, `GET /api/orders/{id}` (admin), `PATCH /api/orders/{id}/status` (admin), `PATCH /api/orders/{id}/cancel`, `DELETE /api/orders/{id}` (admin)
+**Orders**: `POST /api/orders`, `GET /api/orders` (admin), `GET /api/orders/paged`, `GET /api/orders/my`, `GET /api/orders/my/paged`, `GET /api/orders/stats`, `GET /api/orders/export` (streamed CSV), `GET /api/orders/my/{id}`, `GET /api/orders/{id}` (admin), `PATCH /api/orders/{id}/status` (admin), `PATCH /api/orders/{id}/cancel`, `DELETE /api/orders/{id}` (admin)
 
-**Users**: `GET /api/users`, `GET /api/users/{id}`, `PUT /api/users/{id}`, `DELETE /api/users/{id}` (admin)
+**Users**: `GET /api/users`, `GET /api/users/paged`, `GET /api/users/{id}`, `PUT /api/users/{id}`, `DELETE /api/users/{id}` (admin)
 
-**Analytics / ML**: `GET /api/analytics/summary`, `GET /api/rfm/segments`, `GET /api/recommendations`, `GET /api/forecast?days=&historyDays=`, `GET /api/demand`, `GET /api/risk/orders`, `GET /api/audit`
+**Analytics / ML**: `GET /api/analytics/summary`, `GET /api/analytics/order-metrics`, `GET /api/analytics/time-series`, `GET /api/analytics/category-sales`, `GET /api/analytics/inventory`, `GET /api/rfm/segments`, `GET /api/recommendations`, `GET /api/forecast?days=&historyDays=`, `GET /api/demand`, `GET /api/risk/orders`, `GET /api/audit`
 
-**Coupons**: `POST /api/coupons/validate`, `GET/POST /api/coupons`, `DELETE /api/coupons/{id}`
+**Coupons**: `POST /api/coupons/validate`, `GET/POST /api/coupons`, `PUT/DELETE /api/coupons/{id}`
 
 **Payments**: `POST /api/payments`, `GET /api/payments/order/{orderId}`, `GET /api/payments/invoice/{orderId}`
 
@@ -193,7 +193,7 @@ Records login (success/failure), product create/update/delete, order status chan
 
 Every suite runs against **H2 only**; none of them needs a MySQL server.
 
-**Backend** — `cd springapp && ./mvnw test` (36 test classes, 229 tests):
+**Backend** — `cd springapp && ./mvnw test` (35 test classes plus 1 test-only seeder, 229 tests):
 - Security & authorization: `SecurityIntegrationTest`, `JwtSecurityTest`, `CheckoutAuthorizationTest`, `ProductStatsAuthorizationTest`, `PaymentVisibilityTest`, `SecurityHeadersAndCorsTest`, `PasswordPolicyTest`, `ActiveUserLoginTest`, `LoginRateLimitTest`, `LoginRateLimiterTest`.
 - Validation & error handling: `ProductValidationTest`, `CouponValidationTest`, `CouponUpdateTest`, `UserControllerValidationTest`, `GlobalExceptionHandlerTest`.
 - Pagination, queries & exports: `PaginationApiTest`, `ProductPaginationTest`, `OrderListFetchJoinTest`, `OrderCsvExportTest`, `OrderAnalyticsOptimizationTest`.
