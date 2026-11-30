@@ -1,12 +1,41 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  BadgeCheck,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  PackagePlus,
+  Printer,
+  ShoppingBag,
+  Tag,
+  XCircle,
+} from 'lucide-react';
+import {
   fetchProductsPaged,
+  getProduct,
   createOrder,
   validateCoupon,
   payOrder,
   fetchInvoice,
 } from '../utils/api';
+import { useCart } from '../cart/cartContext';
+import { formatCurrency } from '../design/lib/format.js';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Modal,
+  Panel,
+  SectionHeader,
+  Select,
+  Skeleton,
+  StatusPill,
+  Stepper,
+  Textarea,
+} from '../design/primitives';
 
 const PAGE_SIZE = 12;
 const SORT_MAP = {
@@ -18,12 +47,22 @@ const SORT_MAP = {
   'stock-desc': 'stockQuantity,desc',
 };
 
+const TOAST_TONES = {
+  success: 'border-state-success/30 bg-state-success/10 text-state-success',
+  error: 'border-state-danger/30 bg-state-danger/10 text-state-danger',
+  warning: 'border-state-warning/30 bg-state-warning/10 text-state-warning',
+  info: 'border-state-info/30 bg-state-info/10 text-state-info',
+};
+
 const PlaceOrder = () => {
+  // The cart lines live in CartContext (single source of truth, persisted);
+  // only the customer fields are local to this page.
+  const cart = useCart();
+  const cartItems = cart.items;
   const [order, setOrder] = useState({
     customerName: '',
     customerEmail: '',
     shippingAddress: '',
-    orderItems: []
   });
   // One page of the catalogue at a time; `catalog` remembers every product seen so a
   // cart line added on another page still resolves its price, stock and name.
@@ -103,80 +142,116 @@ const PlaceOrder = () => {
     }, 3000);
   };
 
-  const addItem = (product) => {
-    if (!order.orderItems.find(item => item.productId === product.id)) {
-      if (product.stockQuantity === 0) {
-        showMessage('❌ Product is out of stock', 'error');
-        return;
-      }
-      setOrder({
-        ...order,
-        orderItems: [...order.orderItems, { 
-          productId: product.id, 
-          quantity: 1
-        }]
+  /*
+   * Revalidate the persisted cart once on mount: a product restored from
+   * localStorage may have been deleted or restocked since it was saved.
+   * Prices/stock always come from the API here — never from storage.
+   */
+  const reconciledRef = useRef(false);
+  useEffect(() => {
+    if (reconciledRef.current) return undefined;
+    reconciledRef.current = true;
+
+    const missing = cartItems
+      .map((item) => item.productId)
+      .filter((productId) => !catalog[productId]);
+    if (missing.length === 0) return undefined;
+
+    let cancelled = false;
+    Promise.all(
+      missing.map((productId) =>
+        getProduct(productId)
+          .then((res) => res?.data || null)
+          .catch(() => null)
+      )
+    ).then((found) => {
+      if (cancelled) return;
+
+      const resolved = {};
+      found.forEach((product) => {
+        if (product && product.id != null) resolved[product.id] = product;
       });
-      showMessage(`✅ ${product.name} added to order`, 'success');
-    } else {
+      if (Object.keys(resolved).length > 0) {
+        setCatalog((prev) => ({ ...prev, ...resolved }));
+      }
+
+      cartItems.forEach((item) => {
+        const product = resolved[item.productId];
+        if (!product) {
+          // The product no longer exists in the catalogue: drop the stale line
+          // instead of sending an order the backend would reject.
+          cart.removeItem(item.productId);
+          showMessage('⚠️ An item is no longer available and was removed', 'warning');
+          return;
+        }
+        const stock = Number(product.stockQuantity) || 0;
+        if (stock <= 0) {
+          cart.removeItem(item.productId);
+          showMessage(`⚠️ ${product.name} is out of stock and was removed`, 'warning');
+        } else if (item.quantity > stock) {
+          cart.setQuantity(item.productId, stock, stock);
+          showMessage(`⚠️ ${product.name} quantity adjusted to ${stock}`, 'warning');
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+    // Runs once per mount on purpose: later catalogue pages register their own
+    // products and must not trigger a second reconciliation pass.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Messages are unchanged from the previous implementation; only the state
+  // they act on moved into the shared cart context.
+  const addItem = (product) => {
+    if (cart.hasItem(product.id)) {
       showMessage('⚠️ Product already in order', 'warning');
+      return;
+    }
+    if (product.stockQuantity === 0) {
+      showMessage('❌ Product is out of stock', 'error');
+      return;
+    }
+    if (cart.addItem(product, 1) === 'added') {
+      showMessage(`✅ ${product.name} added to order`, 'success');
     }
   };
 
   const updateQuantity = (productId, qty) => {
-    const quantity = parseInt(qty);
     const product = catalog[productId];
-    
-    if (quantity < 1) {
+    const result = cart.setQuantity(productId, qty, product?.stockQuantity);
+    if (result.ok) return;
+
+    if (result.reason === 'min') {
       showMessage('❌ Quantity must be at least 1', 'error');
-      return;
+    } else if (result.reason === 'stock') {
+      showMessage(`❌ Only ${product?.stockQuantity} units available`, 'error');
     }
-    
-    if (quantity > product.stockQuantity) {
-      showMessage(`❌ Only ${product.stockQuantity} units available`, 'error');
-      return;
-    }
-    
-    setOrder({
-      ...order,
-      orderItems: order.orderItems.map(item =>
-        item.productId === productId ? { ...item, quantity } : item
-      )
-    });
   };
 
   const removeItem = (productId) => {
     const product = catalog[productId];
-    setOrder({
-      ...order,
-      orderItems: order.orderItems.filter(item => item.productId !== productId)
-    });
+    cart.removeItem(productId);
     showMessage(`🗑️ ${product?.name} removed from order`, 'info');
   };
 
   const getTotalAmount = () => {
-    return order.orderItems.reduce((total, item) => {
+    return cartItems.reduce((total, item) => {
       const product = catalog[item.productId];
       return total + (product?.price || 0) * item.quantity;
     }, 0);
   };
 
   const getTotalItems = () => {
-    return order.orderItems.reduce((total, item) => total + item.quantity, 0);
+    return cartItems.reduce((total, item) => total + item.quantity, 0);
   };
 
   const clearFilters = () => {
     setSearchTerm('');
     setCategoryFilter('');
     setSortBy('name-asc');
-  };
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(amount);
   };
 
   const applyCoupon = async () => {
@@ -201,7 +276,7 @@ const PlaceOrder = () => {
   const getFinalTotal = () => Math.max(0, getTotalAmount() - getDiscount());
 
   const handleSubmit = async () => {
-    if (order.orderItems.length === 0) {
+    if (cartItems.length === 0) {
       showMessage("❌ Please select at least one product", 'error');
       return;
     }
@@ -213,12 +288,12 @@ const PlaceOrder = () => {
 
     try {
       setSubmitting(true);
-      
+
       const orderData = {
         customerName: order.customerName.trim(),
         customerEmail: order.customerEmail.trim(),
         shippingAddress: order.shippingAddress.trim(),
-        orderItems: order.orderItems,
+        orderItems: cartItems.map(({ productId, quantity }) => ({ productId, quantity })),
         totalAmount: getTotalAmount(),
         couponCode: coupon ? coupon.code : undefined,
         status: 'PENDING'
@@ -232,6 +307,9 @@ const PlaceOrder = () => {
       setPayment(null);
       setInvoice(null);
       setCreatedOrder(res.data);
+      // The order is stored server-side now, so the cart has done its job.
+      // A failed request never reaches this line, so the cart is preserved.
+      cart.clearCart();
     } catch (error) {
       console.error('Error placing order:', error);
       const errorMessage = error.response?.data?.message || 'Order placement failed. Please try again.';
@@ -283,11 +361,11 @@ const PlaceOrder = () => {
     setCouponCode('');
     setCoupon(null);
     setCouponMessage('');
+    cart.clearCart();
     setOrder({
       customerName: '',
       customerEmail: '',
       shippingAddress: '',
-      orderItems: []
     });
     loadProducts();
   };
@@ -358,221 +436,589 @@ const PlaceOrder = () => {
     setTimeout(() => printWindow.print(), 350);
   };
 
+  /**
+   * Downloads the exact invoice payload already fetched through the authorized
+   * endpoint. No new request, no URL exposure, no PDF library.
+   */
+  const handleDownloadInvoice = () => {
+    if (!invoice) return;
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      setPanelError('This browser cannot download files. Please use Print Invoice.');
+      return;
+    }
+
+    let objectUrl = null;
+    try {
+      const payload = JSON.stringify(invoice, null, 2);
+      const blob = new Blob([payload], { type: 'application/json' });
+      objectUrl = URL.createObjectURL(blob);
+
+      const rawName = invoice.invoiceNumber
+        ? `invoice-${invoice.invoiceNumber}`
+        : `invoice-order-${invoice.orderId ?? 'unknown'}`;
+      const safeName = String(rawName).replace(/[^A-Za-z0-9._-]+/g, '_');
+
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `${safeName}.json`;
+      link.rel = 'noopener';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setPanelError('');
+    } catch (error) {
+      console.error('Invoice download failed:', error);
+      setPanelError('Could not download the invoice. Please try again.');
+    } finally {
+      // Release the temporary object URL once the browser has started the download.
+      if (objectUrl) {
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+      }
+    }
+  };
+
   if (loading && pageProducts.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-12 h-12 border-2 border-gray-200 border-t-blue-600 rounded-full mx-auto mb-4 animate-spin"></div>
-          <p className="text-gray-600 text-lg font-medium">Loading products...</p>
+      <div className="space-y-6">
+        <Skeleton className="h-9 w-72" />
+        <Skeleton className="h-24 w-full rounded-panel" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
+          {[...Array(3)].map((_, i) => (
+            <Skeleton key={i} className="h-48 w-full rounded-card" />
+          ))}
         </div>
+        <p className="sr-only" role="status">
+          Loading products
+        </p>
       </div>
     );
   }
 
+  const currentStep = invoice || payment || createdOrder ? 3 : cartItems.length > 0 ? 2 : 1;
+
   return (
-    <div className="min-h-screen bg-gray-50 font-sans">
+    <div className="space-y-6">
+      {/* non-blocking toast — replaces the old full-screen alert overlay */}
       {alert.show && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-          <div className={`bg-white rounded-lg shadow-2xl max-w-md w-full p-6 transform scale-100 transition-all duration-300 ${
-            alert.type === 'success' ? 'border-l-4 border-green-500' :
-            alert.type === 'error' ? 'border-l-4 border-red-500' :
-            alert.type === 'warning' ? 'border-l-4 border-yellow-500' :
-            'border-l-4 border-blue-500'
-          }`}>
-            <div className="flex justify-between items-start">
-              <span className="text-gray-800 font-medium flex-1">{alert.message}</span>
-              <button 
-                className="text-gray-400 text-xl font-bold hover:text-gray-600 transition-colors ml-4 p-0 leading-none focus:outline-none focus:text-gray-600"
-                onClick={() => setAlert({ show: false, message: '', type: '' })}
-              >
-                ×
-              </button>
-            </div>
+        <div className="fixed right-4 top-4 z-toast w-[min(24rem,calc(100vw-2rem))]">
+          <div
+            role={alert.type === 'error' ? 'alert' : 'status'}
+            className={`flex items-start justify-between gap-3 rounded-card border px-4 py-3 text-label shadow-lift backdrop-blur-glass ${
+              TOAST_TONES[alert.type] || TOAST_TONES.info
+            }`}
+          >
+            <span className="flex-1">{alert.message}</span>
+            <button
+              type="button"
+              aria-label="Dismiss notification"
+              onClick={() => setAlert({ show: false, message: '', type: '' })}
+              className="rounded-field text-current opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft"
+            >
+              <XCircle className="h-4 w-4" aria-hidden="true" />
+            </button>
           </div>
         </div>
       )}
 
-      {/* Phase 9: order created → Pay Now step (amount shown comes from the
-          backend POST /api/orders response, never from client calculation) */}
-      {createdOrder && !payment && !invoice && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full p-6 text-left">
-            <div className="flex items-center mb-4">
-              <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mr-3 text-green-700 text-xl font-bold">
-                ✓
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">Order placed successfully</h3>
-                <p className="text-sm text-gray-500">Complete the payment to finish checkout.</p>
-              </div>
+      <SectionHeader
+        level={2}
+        eyebrow="Checkout"
+        title="Place New Order"
+        description="Add products and customer details to place an order"
+        actions={
+          <>
+            <Badge tone="accent" size="md">
+              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+              {getTotalItems()} items
+            </Badge>
+            <Badge tone="success" size="md">
+              {formatCurrency(getTotalAmount())}
+            </Badge>
+          </>
+        }
+      />
+
+      <Stepper
+        steps={['Customer details', 'Select products', 'Review & pay']}
+        current={currentStep}
+        className="rounded-panel border border-white/[0.06] bg-surface-1/60 px-4 py-3"
+      />
+
+      {/* ---------------- 1. customer information ---------------- */}
+      <Panel eyebrow="Step 1" title="Customer Information" headingLevel={2}>
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <Input
+            label="Customer Name"
+            type="text"
+            value={order.customerName}
+            onChange={e => setOrder({ ...order, customerName: e.target.value })}
+            placeholder="Enter customer name"
+            required
+          />
+          <Input
+            label="Customer Email"
+            type="email"
+            value={order.customerEmail}
+            onChange={e => setOrder({ ...order, customerEmail: e.target.value })}
+            placeholder="customer@example.com"
+            required
+          />
+          <Textarea
+            label="Shipping Address"
+            value={order.shippingAddress}
+            onChange={e => setOrder({ ...order, shippingAddress: e.target.value })}
+            rows={3}
+            placeholder="Enter complete shipping address"
+            required
+            containerClassName="sm:col-span-2"
+          />
+        </div>
+      </Panel>
+
+      {/* ---------------- 2. select products ---------------- */}
+      <Panel
+        eyebrow="Step 2"
+        title="Select Products"
+        headingLevel={2}
+        description="Search and filter the live catalogue; items stay in your order while you page."
+      >
+        <div className="mb-5 rounded-field border border-white/[0.06] bg-surface-inset/60 p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <Input
+              label="Search"
+              type="text"
+              placeholder="Search products..."
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              containerClassName="lg:col-span-1"
+            />
+            <Input
+              label="Category"
+              type="text"
+              placeholder="Filter by category..."
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value)}
+            />
+            <Select
+              label="Sort by"
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+            >
+              <option value="name-asc">Name (A-Z)</option>
+              <option value="name-desc">Name (Z-A)</option>
+              <option value="price-asc">Price (Low-High)</option>
+              <option value="price-desc">Price (High-Low)</option>
+              <option value="stock-asc">Stock (Low-High)</option>
+              <option value="stock-desc">Stock (High-Low)</option>
+            </Select>
+            <div className="flex items-end">
+              <Button variant="secondary" onClick={clearFilters} fullWidth>
+                Clear Filters
+              </Button>
             </div>
-            <div className="border border-gray-200 rounded-lg p-4 mb-4 bg-gray-50 space-y-1">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Order ID</span>
-                <span className="font-semibold text-gray-900">#{createdOrder.id}</span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          {pageProducts.length > 0 ? (
+            pageProducts.map(product => {
+              const inOrder = cartItems.some(item => item.productId === product.id);
+              return (
+                <Card key={product.id} padding="md" className="flex flex-col">
+                  <h3 className="text-h3 font-semibold text-ink">{product.name}</h3>
+                  <p className="mt-1.5 line-clamp-2 text-label text-ink-muted">
+                    {product.description || "No description available"}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Badge tone="success">{formatCurrency(product.price)}</Badge>
+                    {product.category && <Badge tone="info">{product.category}</Badge>}
+                    <Badge tone={product.stockQuantity === 0 ? 'danger' : 'neutral'}>
+                      {product.stockQuantity === 0 ? 'Out of Stock' : `${product.stockQuantity} in stock`}
+                    </Badge>
+                  </div>
+
+                  <div className="mt-auto flex justify-end pt-4">
+                    {product.stockQuantity > 0 ? (
+                      <Button
+                        size="sm"
+                        onClick={() => addItem(product)}
+                        disabled={inOrder}
+                        aria-label={
+                          inOrder
+                            ? `Added: ${product.name}`
+                            : `Add to Order: ${product.name}`
+                        }
+                      >
+                        <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                        {inOrder ? 'Added ✓' : 'Add to Order'}
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" disabled>
+                        Out of Stock
+                      </Button>
+                    )}
+                  </div>
+                </Card>
+              );
+            })
+          ) : (
+            <div className="col-span-full">
+              <EmptyState
+                title="No products found"
+                description={
+                  meta.totalElements === 0 && !searchTerm && !categoryFilter
+                    ? 'No products available in the database'
+                    : 'Try adjusting your search or filters'
+                }
+                action={
+                  meta.totalElements === 0 && !searchTerm && !categoryFilter ? (
+                    <Button variant="secondary" onClick={loadProducts}>
+                      Retry Loading
+                    </Button>
+                  ) : null
+                }
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Server-side pagination */}
+        <div className="mt-5 flex flex-col items-center justify-between gap-4 border-t border-white/[0.06] pt-4 sm:flex-row">
+          <p className="text-label text-ink-muted">
+            Page {Math.min(meta.page + 1, Math.max(meta.totalPages, 1))} of {Math.max(meta.totalPages, 1)}
+          </p>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+              disabled={meta.first || loading}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setPage((p) => p + 1)}
+              disabled={meta.last || loading}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      </Panel>
+
+      {/* ---------------- 3. order summary ---------------- */}
+      <Panel
+        eyebrow="Step 3"
+        title={`Order Summary (${cartItems.length} items)`}
+        headingLevel={2}
+      >
+        {cartItems.length === 0 ? (
+          <EmptyState
+            title="No items selected yet"
+            description="Add products from above to place your order"
+            compact
+          />
+        ) : (
+          <div className="space-y-4">
+            {cartItems.map(item => {
+              const product = catalog[item.productId];
+              if (!product) return null;
+
+              return (
+                <div
+                  key={item.productId}
+                  className="rounded-field border border-white/[0.06] bg-surface-inset/60 p-4"
+                >
+                  <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-ink">{product.name}</p>
+                      <p className="mt-0.5 line-clamp-1 text-label text-ink-muted">
+                        {product.description}
+                      </p>
+                      <p className="mt-1 text-label font-medium text-state-success">
+                        {formatCurrency(product.price)} each
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
+                      <div className="flex items-end gap-2">
+                        <Input
+                          label="Qty"
+                          aria-label={`Qty for ${product.name}`}
+                          type="number"
+                          min="1"
+                          max={product.stockQuantity}
+                          value={item.quantity}
+                          onChange={e => updateQuantity(item.productId, e.target.value)}
+                          containerClassName="w-24"
+                          className="text-center"
+                        />
+                        <span className="pb-2.5 text-caption text-ink-subtle">
+                          max: {product.stockQuantity}
+                        </span>
+                      </div>
+
+                      <div className="font-semibold text-ink sm:ml-0">
+                        {formatCurrency(product.price * item.quantity)}
+                      </div>
+
+                      <Button
+                        variant="danger"
+                        size="sm"
+                        onClick={() => removeItem(item.productId)}
+                        aria-label={`Remove ${product.name}`}
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="space-y-4 border-t border-white/[0.06] pt-5">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <Input
+                  label="Coupon code"
+                  type="text"
+                  value={couponCode}
+                  onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                  placeholder="Coupon code (optional)"
+                  className="uppercase"
+                  containerClassName="flex-1"
+                />
+                <Button variant="secondary" onClick={applyCoupon} className="sm:mb-0">
+                  <Tag className="h-4 w-4" aria-hidden="true" />
+                  Apply
+                </Button>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Status</span>
-                <span className="font-semibold text-gray-900">{createdOrder.status}</span>
+
+              {couponMessage && (
+                <p className={`text-label ${coupon ? 'text-state-success' : 'text-state-danger'}`}>
+                  {couponMessage}
+                </p>
+              )}
+
+              <div className="flex items-center justify-between">
+                <span className="text-label font-medium text-ink-muted">Subtotal:</span>
+                <span className="text-label text-ink-muted">{formatCurrency(getTotalAmount())}</span>
               </div>
-              {createdOrder.discountAmount > 0 && (
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">
-                    Discount {createdOrder.couponCode ? `(${createdOrder.couponCode})` : ''}
+
+              {coupon && (
+                <div className="flex items-center justify-between">
+                  <span className="text-label font-medium text-ink-muted">
+                    Discount ({coupon.code}):
                   </span>
-                  <span className="text-green-600">-{formatCurrency(createdOrder.discountAmount)}</span>
+                  <span className="text-label font-medium text-state-success">
+                    -{formatCurrency(getDiscount())}
+                  </span>
                 </div>
               )}
-              <div className="flex justify-between">
-                <span className="text-gray-600">Amount due (server-confirmed)</span>
-                <span className="font-bold text-gray-900">{formatCurrency(createdOrder.totalAmount)}</span>
+
+              <div className="flex items-center justify-between border-t border-white/[0.06] pt-3">
+                <span className="text-h3 font-semibold text-ink">Total:</span>
+                <span className="text-h2 font-semibold text-state-success">
+                  {formatCurrency(getFinalTotal())}
+                </span>
               </div>
             </div>
-            {panelError && <p className="text-red-600 text-sm mb-3">{panelError}</p>}
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={handlePayNow}
-                disabled={paying}
-                className={`w-full px-4 py-3 rounded-lg font-semibold transition-colors cursor-pointer ${
-                  paying
-                    ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                    : 'bg-green-600 text-white hover:bg-green-700'
-                }`}
+          </div>
+        )}
+      </Panel>
+
+      <div className="flex justify-center">
+        <Button
+          size="lg"
+          variant="success"
+          onClick={handleSubmit}
+          disabled={cartItems.length === 0 || submitting}
+          loading={submitting}
+          className="min-w-[220px]"
+        >
+          {submitting ? 'Processing...' : `Place Order • ${formatCurrency(getFinalTotal())}`}
+        </Button>
+      </div>
+
+      {/* ---------------- payment step: order created ---------------- */}
+      <Modal
+        open={Boolean(createdOrder && !payment && !invoice)}
+        onClose={() => {}}
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        showClose={false}
+        title="Order placed successfully"
+        description="Complete the payment to finish checkout."
+        footer={
+          <div className="flex w-full flex-col gap-2">
+            <Button variant="success" fullWidth onClick={handlePayNow} loading={paying}>
+              {paying ? 'Processing payment...' : `Pay Now • ${formatCurrency(createdOrder?.totalAmount)}`}
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                fullWidth
+                onClick={() => navigate('/user/orders')}
               >
-                {paying ? (
-                  <span className="inline-flex items-center justify-center">
-                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></span>
-                    Processing payment...
-                  </span>
-                ) : (
-                  `Pay Now • ${formatCurrency(createdOrder.totalAmount)}`
-                )}
-              </button>
-              <div className="flex justify-between gap-2">
-                <button
-                  onClick={() => navigate('/user/orders')}
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 transition-colors cursor-pointer"
-                >
-                  View My Orders
-                </button>
-                <button
-                  onClick={resetCheckout}
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 transition-colors cursor-pointer"
-                >
-                  Start New Order
-                </button>
-              </div>
+                View My Orders
+              </Button>
+              <Button variant="secondary" size="sm" fullWidth onClick={resetCheckout}>
+                Start New Order
+              </Button>
             </div>
-            <p className="text-xs text-gray-400 mt-3 text-center">
-              Mock payment gateway — the amount is confirmed by the server.
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-label text-ink">
+            <BadgeCheck className="h-5 w-5 text-state-success" aria-hidden="true" />
+            Your order is stored — only the mock payment is left.
+          </div>
+
+          <dl className="space-y-2 rounded-field border border-white/[0.06] bg-surface-inset/70 p-4 text-label">
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Order ID</dt>
+              <dd className="font-semibold text-ink">#{createdOrder?.id}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Status</dt>
+              <dd><StatusPill status={createdOrder?.status} surface="dark" /></dd>
+            </div>
+            {createdOrder?.discountAmount > 0 && (
+              <div className="flex justify-between gap-4">
+                <dt className="text-ink-muted">
+                  Discount {createdOrder.couponCode ? `(${createdOrder.couponCode})` : ''}
+                </dt>
+                <dd className="text-state-success">-{formatCurrency(createdOrder.discountAmount)}</dd>
+              </div>
+            )}
+            <div className="flex justify-between gap-4 border-t border-white/[0.06] pt-2">
+              <dt className="text-ink-muted">Amount due (server-confirmed)</dt>
+              <dd className="text-body font-semibold text-ink">
+                {formatCurrency(createdOrder?.totalAmount)}
+              </dd>
+            </div>
+          </dl>
+
+          {panelError && <p className="text-label text-state-danger" role="alert">{panelError}</p>}
+          <p className="text-center text-caption text-ink-subtle">
+            Mock payment gateway — the amount is confirmed by the server.
+          </p>
+        </div>
+      </Modal>
+
+      {/* ---------------- payment step: paid ---------------- */}
+      <Modal
+        open={Boolean(createdOrder && payment && !invoice)}
+        onClose={() => {}}
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        showClose={false}
+        title="Payment successful"
+        description={`Order #${createdOrder?.id} has been paid.`}
+        footer={
+          <div className="flex w-full flex-col gap-2">
+            <Button fullWidth onClick={handleViewInvoice} loading={invoiceLoading}>
+              {invoiceLoading ? 'Loading invoice...' : 'View Invoice'}
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                fullWidth
+                onClick={() => navigate('/user/orders')}
+              >
+                View My Orders
+              </Button>
+              <Button variant="secondary" size="sm" fullWidth onClick={resetCheckout}>
+                Start New Order
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-label text-ink">
+            <CheckCircle2 className="h-5 w-5 text-state-success" aria-hidden="true" />
+            Payment recorded against this order.
+          </div>
+
+          <dl className="space-y-2 rounded-field border border-white/[0.06] bg-surface-inset/70 p-4 text-label">
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Amount paid</dt>
+              <dd className="font-semibold text-ink">{formatCurrency(payment?.amount)}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Payment status</dt>
+              <dd><StatusPill kind="payment" status={payment?.status} surface="dark" /></dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Transaction ref</dt>
+              <dd className="break-all font-mono text-caption text-ink">{payment?.transactionRef}</dd>
+            </div>
+            <div className="flex justify-between gap-4">
+              <dt className="text-ink-muted">Invoice no.</dt>
+              <dd className="font-mono text-caption text-ink">{payment?.invoiceNumber}</dd>
+            </div>
+          </dl>
+
+          {panelError && <p className="text-label text-state-danger" role="alert">{panelError}</p>}
+        </div>
+      </Modal>
+
+      {/* ---------------- invoice (exact backend response) ---------------- */}
+      <Modal
+        open={Boolean(invoice)}
+        onClose={() => setInvoice(null)}
+        title={`Invoice ${invoice?.invoiceNumber || ''}`}
+        description={
+          invoice
+            ? `Order #${invoice.orderId} • ${invoice.orderDate} • Currency: ${invoice.currency}`
+            : undefined
+        }
+        size="lg"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setInvoice(null)}>
+              Close
+            </Button>
+            <Button variant="secondary" onClick={handleDownloadInvoice}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Download JSON
+            </Button>
+            <Button onClick={handlePrintInvoice}>
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              Print Invoice
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-field border border-white/[0.06] bg-surface-inset/60 p-4 text-label sm:grid-cols-2">
+            <p><span className="text-ink-subtle">Customer:</span> <span className="text-ink">{invoice?.customer}</span></p>
+            <p><span className="text-ink-subtle">Email:</span> <span className="text-ink">{invoice?.customerEmail}</span></p>
+            <p className="sm:col-span-2">
+              <span className="text-ink-subtle">Shipping:</span> <span className="text-ink">{invoice?.shippingAddress}</span>
             </p>
+            <p><span className="text-ink-subtle">Order status:</span> <span className="text-ink">{invoice?.status}</span></p>
           </div>
-        </div>
-      )}
 
-      {/* Phase 9: payment success → confirmation with invoice / my-orders actions */}
-      {createdOrder && payment && !invoice && (
-        <div className="fixed inset-0 bg-black bg-opacity-60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-lg shadow-2xl max-w-lg w-full p-6 text-left">
-            <div className="flex items-center mb-4">
-              <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mr-3 text-green-700 text-xl font-bold">
-                ✓
-              </div>
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">Payment successful</h3>
-                <p className="text-sm text-gray-500">Order #{createdOrder.id} has been paid.</p>
-              </div>
-            </div>
-            <div className="border border-gray-200 rounded-lg p-4 mb-4 bg-gray-50 space-y-1">
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Amount paid</span>
-                <span className="font-bold text-gray-900">{formatCurrency(payment.amount)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Payment status</span>
-                <span className="font-semibold text-gray-900">{payment.status}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Transaction ref</span>
-                <span className="font-mono text-gray-900">{payment.transactionRef}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-gray-600">Invoice no.</span>
-                <span className="font-mono text-gray-900">{payment.invoiceNumber}</span>
-              </div>
-            </div>
-            {panelError && <p className="text-red-600 text-sm mb-3">{panelError}</p>}
-            <div className="flex flex-col gap-2">
-              <button
-                onClick={handleViewInvoice}
-                disabled={invoiceLoading}
-                className={`w-full px-4 py-3 rounded-lg font-semibold transition-colors cursor-pointer ${
-                  invoiceLoading
-                    ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
-                    : 'bg-blue-600 text-white hover:bg-blue-700'
-                }`}
-              >
-                {invoiceLoading ? 'Loading invoice...' : 'View Invoice'}
-              </button>
-              <div className="flex justify-between gap-2">
-                <button
-                  onClick={() => navigate('/user/orders')}
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 transition-colors cursor-pointer"
-                >
-                  View My Orders
-                </button>
-                <button
-                  onClick={resetCheckout}
-                  className="flex-1 px-3 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 transition-colors cursor-pointer"
-                >
-                  Start New Order
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-      {/* Phase 9: invoice modal — exact backend GET /api/payments/invoice/{id} response */}
-      {invoice && (
-        <div className="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-lg shadow-2xl max-w-2xl w-full p-6 text-left max-h-[90vh] overflow-y-auto">
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <h3 className="text-lg font-bold text-gray-900">
-                  Invoice {invoice.invoiceNumber}
-                </h3>
-                <p className="text-sm text-gray-500">
-                  Order #{invoice.orderId} • {invoice.orderDate} • Currency: {invoice.currency}
-                </p>
-              </div>
-              <button
-                onClick={() => setInvoice(null)}
-                className="text-gray-400 text-xl font-bold hover:text-gray-600 leading-none cursor-pointer"
-                aria-label="Close invoice"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm mb-4">
-              <p><span className="text-gray-500">Customer:</span> <span className="text-gray-900">{invoice.customer}</span></p>
-              <p><span className="text-gray-500">Email:</span> <span className="text-gray-900">{invoice.customerEmail}</span></p>
-              <p className="sm:col-span-2"><span className="text-gray-500">Shipping:</span> <span className="text-gray-900">{invoice.shippingAddress}</span></p>
-              <p><span className="text-gray-500">Order status:</span> <span className="text-gray-900">{invoice.status}</span></p>
-            </div>
-
-            <table className="w-full text-sm text-left mb-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-label">
               <thead>
-                <tr className="text-gray-500 text-xs uppercase border-b border-gray-200">
-                  <th className="py-2 pr-3">Item</th>
-                  <th className="py-2 pr-3 text-right">Qty</th>
-                  <th className="py-2 pr-3 text-right">Unit price</th>
-                  <th className="py-2 text-right">Line total</th>
+                <tr className="border-b border-white/[0.06] text-caption uppercase tracking-wide text-ink-subtle">
+                  <th scope="col" className="py-2 pr-3 font-medium">Item</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Qty</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Unit price</th>
+                  <th scope="col" className="py-2 text-right font-medium">Line total</th>
                 </tr>
               </thead>
-              <tbody className="text-gray-800">
-                {(invoice.items || []).map((it, idx) => (
-                  <tr key={idx} className="border-b border-gray-100">
+              <tbody className="text-ink">
+                {(invoice?.items || []).map((it, idx) => (
+                  <tr key={idx} className="border-b border-white/[0.06]">
                     <td className="py-2 pr-3">{it.product}</td>
                     <td className="py-2 pr-3 text-right">{it.quantity}</td>
                     <td className="py-2 pr-3 text-right">{formatCurrency(it.unitPrice)}</td>
@@ -581,391 +1027,57 @@ const PlaceOrder = () => {
                 ))}
               </tbody>
             </table>
+          </div>
 
-            <div className="border-t border-gray-200 pt-3 space-y-1 text-sm">
+          <div className="space-y-2 border-t border-white/[0.06] pt-3 text-label">
+            <div className="flex justify-between">
+              <span className="text-ink-muted">Subtotal</span>
+              <span className="text-ink">{formatCurrency(invoice?.subtotal)}</span>
+            </div>
+            {invoice?.discount > 0 && (
               <div className="flex justify-between">
-                <span className="text-gray-500">Subtotal</span>
-                <span className="text-gray-900">{formatCurrency(invoice.subtotal)}</span>
-              </div>
-              {invoice.discount > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-gray-500">
-                    Discount {invoice.couponCode ? `(${invoice.couponCode})` : ''}
-                  </span>
-                  <span className="text-green-600">-{formatCurrency(invoice.discount)}</span>
-                </div>
-              )}
-              <div className="flex justify-between border-t border-gray-200 pt-2">
-                <span className="font-bold text-gray-900">Total</span>
-                <span className="font-bold text-gray-900">
-                  {formatCurrency(invoice.total)} {invoice.currency}
+                <span className="text-ink-muted">
+                  Discount {invoice.couponCode ? `(${invoice.couponCode})` : ''}
                 </span>
-              </div>
-            </div>
-
-            {payment && (
-              <div className="mt-4 border border-gray-200 rounded-lg p-3 bg-gray-50 text-sm space-y-1">
-                <p className="font-semibold text-gray-900">Payment information</p>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Method</span>
-                  <span className="text-gray-900">{payment.method}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Status</span>
-                  <span className="text-gray-900">{payment.status}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Transaction ref</span>
-                  <span className="font-mono text-gray-900">{payment.transactionRef}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Paid at</span>
-                  <span className="text-gray-900">{payment.createdAt}</span>
-                </div>
+                <span className="text-state-success">-{formatCurrency(invoice.discount)}</span>
               </div>
             )}
-
-            {panelError && <p className="text-red-600 text-sm mt-3">{panelError}</p>}
-
-            <div className="flex justify-end gap-2 mt-5">
-              <button
-                onClick={handlePrintInvoice}
-                className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors cursor-pointer"
-              >
-                Print Invoice
-              </button>
-              <button
-                onClick={() => setInvoice(null)}
-                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm hover:bg-gray-50 transition-colors cursor-pointer"
-              >
-                Close
-              </button>
+            <div className="flex justify-between border-t border-white/[0.06] pt-2">
+              <span className="font-semibold text-ink">Total</span>
+              <span className="font-semibold text-ink">
+                {formatCurrency(invoice?.total)} {invoice?.currency}
+              </span>
             </div>
           </div>
-        </div>
-      )}
 
-      <div className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-bold text-gray-900 mb-1 leading-tight">Place New Order</h1>
-              <p className="text-gray-600">Add products and customer details to place an order</p>
-            </div>
-            <div className="flex gap-3">
-              <div className="px-4 py-2 bg-blue-50 text-blue-800 rounded-full font-semibold text-sm">
-                {getTotalItems()} items
+          {payment && (
+            <div className="space-y-2 rounded-field border border-white/[0.06] bg-surface-inset/60 p-4 text-label">
+              <p className="flex items-center gap-1.5 font-semibold text-ink">
+                <CreditCard className="h-4 w-4" aria-hidden="true" />
+                Payment information
+              </p>
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Method</span>
+                <span className="text-ink">{payment.method}</span>
               </div>
-              <div className="px-4 py-2 bg-green-50 text-green-800 rounded-full font-semibold text-sm">
-                {formatCurrency(getTotalAmount())}
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Status</span>
+                <span className="text-ink">{payment.status}</span>
               </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
-          <div className="flex items-center mb-6">
-            <div className="w-8 h-8 bg-blue-50 rounded-full flex items-center justify-center mr-3">
-              <span className="text-blue-600 font-bold text-sm">1</span>
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900">Customer Information</h2>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <div className="flex flex-col">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Customer Name *</label>
-              <input
-                type="text"
-                value={order.customerName}
-                onChange={e => setOrder({ ...order, customerName: e.target.value })}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 bg-white placeholder-gray-400"
-                placeholder="Enter customer name"
-                required
-              />
-            </div>
-            <div className="flex flex-col">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Customer Email *</label>
-              <input
-                type="email"
-                value={order.customerEmail}
-                onChange={e => setOrder({ ...order, customerEmail: e.target.value })}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 bg-white placeholder-gray-400"
-                placeholder="customer@example.com"
-                required
-              />
-            </div>
-            <div className="flex flex-col sm:col-span-2">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Shipping Address *</label>
-              <textarea
-                value={order.shippingAddress}
-                onChange={e => setOrder({ ...order, shippingAddress: e.target.value })}
-                className="w-full px-4 py-3 border border-gray-300 rounded-lg text-sm transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 bg-white resize-vertical placeholder-gray-400 font-sans"
-                rows="3"
-                placeholder="Enter complete shipping address"
-                required
-              />
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
-          <div className="flex items-center mb-6">
-            <div className="w-8 h-8 bg-blue-50 rounded-full flex items-center justify-center mr-3">
-              <span className="text-blue-600 font-bold text-sm">2</span>
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900">Select Products</h2>
-          </div>
-          
-          <div className="bg-gray-50 rounded-lg p-4 mb-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <input
-                type="text"
-                placeholder="Search products..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 placeholder-gray-400"
-              />
-              <input
-                type="text"
-                placeholder="Filter by category..."
-                value={categoryFilter}
-                onChange={e => setCategoryFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 placeholder-gray-400"
-              />
-              <select 
-                value={sortBy} 
-                onChange={e => setSortBy(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white transition-all duration-200 focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 cursor-pointer"
-              >
-                <option value="name-asc">Name (A-Z)</option>
-                <option value="name-desc">Name (Z-A)</option>
-                <option value="price-asc">Price (Low-High)</option>
-                <option value="price-desc">Price (High-Low)</option>
-                <option value="stock-asc">Stock (Low-High)</option>
-                <option value="stock-desc">Stock (High-Low)</option>
-              </select>
-              <button 
-                type="button" 
-                onClick={clearFilters} 
-                className="px-4 py-2 bg-red-500 text-white rounded-lg font-medium cursor-pointer transition-colors duration-200 hover:bg-red-600 focus:outline-none focus:ring-3 focus:ring-red-100"
-              >
-                Clear Filters
-              </button>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-            {pageProducts.length > 0 ? (
-              pageProducts.map(product => (
-                <div key={product.id} className="border border-gray-200 rounded-lg p-6 bg-white transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5">
-                  <div className="mb-4">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-2">{product.name}</h3>
-                    <p className="text-gray-600 text-sm mb-3 line-clamp-2 leading-6 overflow-hidden" style={{
-                      display: '-webkit-box',
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: 'vertical'
-                    }}>{product.description}</p>
-                    <div className="flex flex-wrap gap-2 mb-4">
-                      <span className="px-3 py-1 bg-green-50 text-green-800 rounded-full text-sm font-medium">
-                        {formatCurrency(product.price)}
-                      </span>
-                      <span className="px-3 py-1 bg-blue-50 text-blue-800 rounded-full text-sm font-medium">
-                        {product.category}
-                      </span>
-                      <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                        product.stockQuantity === 0 
-                          ? 'bg-red-50 text-red-800' 
-                          : 'bg-gray-50 text-gray-700'
-                      }`}>
-                        {product.stockQuantity === 0 ? 'Out of Stock' : `${product.stockQuantity} in stock`}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex justify-end">
-                    {product.stockQuantity > 0 ? (
-                      <button 
-                        type="button" 
-                        onClick={() => addItem(product)}
-                        disabled={order.orderItems.some(item => item.productId === product.id)}
-                        className={`px-4 py-2 rounded-lg font-medium text-sm cursor-pointer transition-all duration-200 inline-flex items-center justify-center focus:outline-none focus:ring-3 ${
-                          order.orderItems.some(item => item.productId === product.id)
-                            ? 'bg-gray-100 text-gray-600 cursor-not-allowed focus:ring-gray-100'
-                            : 'bg-blue-600 text-white hover:bg-blue-700 hover:shadow-md hover:-translate-y-px focus:ring-blue-100'
-                        }`}
-                      >
-                        {order.orderItems.some(item => item.productId === product.id) ? 'Added ✓' : 'Add to Order'}
-                      </button>
-                    ) : (
-                      <button type="button" className="px-4 py-2 bg-gray-100 text-gray-400 rounded-lg font-medium text-sm cursor-not-allowed" disabled>
-                        Out of Stock
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="col-span-full text-center py-12">
-                <div className="text-6xl mb-4">📦</div>
-                <h3 className="text-lg font-medium text-gray-900 mb-2">No products found</h3>
-                <p className="text-gray-600 mb-4">
-                  {meta.totalElements === 0 && !searchTerm && !categoryFilter
-                    ? 'No products available in the database'
-                    : 'Try adjusting your search or filters'}
-                </p>
-                {meta.totalElements === 0 && !searchTerm && !categoryFilter && (
-                  <button 
-                    onClick={loadProducts}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700 transition-colors duration-200 focus:outline-none focus:ring-3 focus:ring-blue-100"
-                  >
-                    Retry Loading
-                  </button>
-                )}
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Transaction ref</span>
+                <span className="break-all font-mono text-caption text-ink">{payment.transactionRef}</span>
               </div>
-            )}
-          </div>
-
-          {/* Server-side pagination */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 pt-4 border-t border-gray-200">
-            <p className="text-sm text-gray-600">
-              Page {Math.min(meta.page + 1, Math.max(meta.totalPages, 1))} of {Math.max(meta.totalPages, 1)}
-            </p>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                disabled={meta.first || loading}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                Previous
-              </button>
-              <button
-                type="button"
-                onClick={() => setPage((p) => p + 1)}
-                disabled={meta.last || loading}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-lg shadow-sm p-6 mb-8">
-          <div className="flex items-center mb-6">
-            <div className="w-8 h-8 bg-blue-50 rounded-full flex items-center justify-center mr-3">
-              <span className="text-blue-600 font-bold text-sm">3</span>
-            </div>
-            <h2 className="text-xl font-semibold text-gray-900">Order Summary ({order.orderItems.length} items)</h2>
-          </div>
-          
-          {order.orderItems.length === 0 ? (
-            <div className="text-center py-12">
-              <div className="text-6xl mb-4">🛒</div>
-              <h3 className="text-lg font-medium text-gray-900 mb-2">No items selected yet</h3>
-              <p className="text-gray-600">Add products from above to place your order</p>
-            </div>
-          ) : (
-            <div className="flex flex-col gap-4">
-              {order.orderItems.map(item => {
-                const product = catalog[item.productId];
-                if (!product) return null;
-                
-                return (
-                  <div key={item.productId} className="bg-gray-50 rounded-lg p-4">
-                    <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                      <div className="flex-1">
-                        <h4 className="font-semibold text-gray-900 mb-1">{product.name}</h4>
-                        <p className="text-gray-600 text-sm mb-2">{product.description}</p>
-                        <span className="text-green-600 font-medium">{formatCurrency(product.price)} each</span>
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-                        <div className="flex items-center gap-2">
-                          <label className="text-sm font-medium text-gray-700">Qty:</label>
-                          <input
-                            type="number"
-                            min="1"
-                            max={product.stockQuantity}
-                            value={item.quantity}
-                            onChange={e => updateQuantity(item.productId, e.target.value)}
-                            className="w-20 px-2 py-1 border border-gray-300 rounded text-center text-sm focus:outline-none focus:border-blue-600 focus:ring-3 focus:ring-blue-100 transition-all duration-200"
-                          />
-                          <span className="text-xs text-gray-600">max: {product.stockQuantity}</span>
-                        </div>
-                        <div className="font-semibold text-gray-900 ml-auto sm:ml-0">
-                          {formatCurrency(product.price * item.quantity)}
-                        </div>
-                        <button 
-                          type="button" 
-                          onClick={() => removeItem(item.productId)}
-                          className="px-3 py-1 bg-red-500 text-white rounded text-xs font-medium cursor-pointer transition-colors duration-200 hover:bg-red-600 focus:outline-none focus:ring-3 focus:ring-red-100"
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-              
-              <div className="border-t-2 border-gray-200 pt-4 mt-6 space-y-3">
-                <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
-                  <input
-                    type="text"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                    placeholder="Coupon code (optional)"
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md uppercase"
-                  />
-                  <button
-                    type="button"
-                    onClick={applyCoupon}
-                    className="px-4 py-2 bg-indigo-600 text-white rounded-md font-medium hover:bg-indigo-700"
-                  >
-                    Apply
-                  </button>
-                </div>
-                {couponMessage && (
-                  <p className={`text-sm ${coupon ? 'text-green-600' : 'text-red-500'}`}>{couponMessage}</p>
-                )}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
-                  <span className="text-lg font-semibold text-gray-700">Subtotal:</span>
-                  <span className="text-lg font-medium text-gray-700">{formatCurrency(getTotalAmount())}</span>
-                </div>
-                {coupon && (
-                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center">
-                    <span className="text-lg font-semibold text-gray-700">Discount ({coupon.code}):</span>
-                    <span className="text-lg font-medium text-red-500">-{formatCurrency(getDiscount())}</span>
-                  </div>
-                )}
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center border-t border-gray-200 pt-2">
-                  <span className="text-xl font-bold text-gray-900">Total:</span>
-                  <span className="text-2xl font-bold text-green-600">{formatCurrency(getFinalTotal())}</span>
-                </div>
+              <div className="flex justify-between">
+                <span className="text-ink-muted">Paid at</span>
+                <span className="text-ink">{payment.createdAt}</span>
               </div>
             </div>
           )}
-        </div>
 
-        <div className="text-center">
-          <button 
-            onClick={handleSubmit}
-            disabled={order.orderItems.length === 0 || submitting}
-            className={`px-8 py-4 rounded-lg font-semibold text-lg cursor-pointer transition-all duration-200 inline-flex items-center justify-center min-w-[200px] focus:outline-none focus:ring-3 ${
-              order.orderItems.length === 0 || submitting
-                ? 'bg-gray-100 text-gray-400 cursor-not-allowed focus:ring-gray-100'
-                : 'bg-green-600 text-white hover:bg-green-700 hover:shadow-md hover:-translate-y-px focus:ring-green-100'
-            }`}
-          >
-            {submitting ? (
-              <>
-                <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin mr-2"></div>
-                Processing...
-              </>
-            ) : (
-              `Place Order • ${formatCurrency(getFinalTotal())}`
-            )}
-          </button>
+          {panelError && <p className="text-label text-state-danger" role="alert">{panelError}</p>}
         </div>
-      </div>
+      </Modal>
     </div>
   );
 };

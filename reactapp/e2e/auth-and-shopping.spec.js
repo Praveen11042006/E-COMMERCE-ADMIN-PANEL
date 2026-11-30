@@ -55,8 +55,21 @@ test.describe('customer shopping', () => {
 
     await page.getByRole('button', { name: 'View My Orders' }).click();
     await expect(page.getByRole('heading', { name: 'My Orders' })).toBeVisible();
-    // The freshly paid order and the seeded unpaid order.
+
+    // The order this test just paid is the newest, so it is always on page 1.
     await expect(page.getByText('Payment: SUCCESS').first()).toBeVisible();
-    await expect(page.getByText('No payment recorded').first()).toBeVisible();
+
+    // The seeded unpaid orders move to later pages as runs accumulate (page size
+    // is 10), so walk the pages instead of assuming page 1. The assertion still
+    // proves an order without a payment record renders its real state.
+    const unpaidOrder = page.getByText('No payment recorded');
+    const nextPage = page.getByRole('button', { name: 'Next' });
+    let pageNumber = 1;
+    while ((await unpaidOrder.count()) === 0 && (await nextPage.isEnabled())) {
+      await nextPage.click();
+      pageNumber += 1;
+      await expect(page.getByText(`Page ${pageNumber} of`)).toBeVisible();
+    }
+    await expect(unpaidOrder.first()).toBeVisible();
   });
 });

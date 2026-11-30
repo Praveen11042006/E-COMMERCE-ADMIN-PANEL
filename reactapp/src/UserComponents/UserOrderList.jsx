@@ -1,6 +1,14 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { PackageOpen } from "lucide-react";
 import { fetchMyOrdersPaged } from "../utils/api.js";
 import UserOrderItem from "./UserOrderItem";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  SectionHeader,
+  Skeleton,
+} from "../design/primitives";
 
 const PAGE_SIZE = 10;
 
@@ -55,42 +63,71 @@ const UserOrderList = () => {
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status: "CANCELLED" } : o));
   };
 
-  if (loading && orders.length === 0) return <div className="p-4 text-gray-600">Loading orders...</div>;
-  if (error) return <div className="p-4 text-red-500">{error}</div>;
+  if (loading && orders.length === 0) {
+    return (
+      <div className="space-y-5">
+        <Skeleton className="h-8 w-48" />
+        <div className="space-y-3">
+          {[...Array(3)].map((_, i) => (
+            <Skeleton key={i} className="h-28 w-full rounded-card" />
+          ))}
+        </div>
+        <p className="sr-only" role="status">
+          Loading orders
+        </p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return <ErrorState title="Could not load your orders" message={error} />;
+  }
 
   return (
-    <div className="p-4">
-      <h2 className="text-xl font-bold mb-4">My Orders</h2>
+    <div className="space-y-6">
+      <SectionHeader
+        level={2}
+        eyebrow="History"
+        title="My Orders"
+        description="Every order you have placed, with its stored status and payment record."
+      />
+
       {orders.length === 0 ? (
-        <p className="text-gray-500">You have no orders yet.</p>
+        <EmptyState
+          icon={PackageOpen}
+          title="You have no orders yet."
+          description="Place an order from the storefront and it will appear here with its payment state."
+        />
       ) : (
         <>
-          <ul className="space-y-2">
+          <ul className="space-y-3">
             {orders.map(order => (
               <UserOrderItem key={order.id} order={order} onCancel={handleCancelSuccess} />
             ))}
           </ul>
 
           {/* Phase 10C: server-side pagination controls */}
-          <div className="mt-4 flex items-center justify-between">
-            <p className="text-sm text-gray-500">
+          <div className="flex flex-col items-center justify-between gap-4 border-t border-white/[0.06] pt-5 sm:flex-row">
+            <p className="text-label text-ink-muted">
               Page {currentPage} of {Math.max(totalPages, 1)} ({totalElements} orders)
             </p>
             <div className="flex gap-2">
-              <button
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
                 disabled={currentPage === 1 || loading}
-                className="px-3 py-1.5 rounded border border-[#3b3b5c] text-sm text-gray-300 hover:text-white hover:border-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Previous
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={() => setCurrentPage((p) => Math.min(p + 1, Math.max(totalPages, 1)))}
                 disabled={currentPage >= totalPages || loading}
-                className="px-3 py-1.5 rounded border border-[#3b3b5c] text-sm text-gray-300 hover:text-white hover:border-blue-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Next
-              </button>
+              </Button>
             </div>
           </div>
         </>

@@ -1,36 +1,8 @@
 import React, { useState } from "react";
+import { ChevronDown, ChevronUp, ReceiptText, XCircle } from "lucide-react";
 import { cancelMyOrder } from "../utils/api.js";
-
-const formatCurrency = (amount) =>
-  new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amount || 0);
-
-const formatDate = (value) => {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
-};
-
-// Dark-dashboard compatible status badges (dashboard background is #12121b).
-const STATUS_STYLES = {
-  PENDING: "bg-yellow-500/15 text-yellow-400 ring-yellow-500/40",
-  PROCESSING: "bg-blue-500/15 text-blue-400 ring-blue-500/40",
-  SHIPPED: "bg-indigo-500/15 text-indigo-400 ring-indigo-500/40",
-  DELIVERED: "bg-green-500/15 text-green-400 ring-green-500/40",
-  CANCELLED: "bg-red-500/15 text-red-400 ring-red-500/40",
-};
-
-// Payment badges mirror the stored Payment.status values (never client-derived).
-const PAYMENT_STYLES = {
-  SUCCESS: "bg-green-500/15 text-green-400 ring-green-500/40",
-  PENDING: "bg-yellow-500/15 text-yellow-400 ring-yellow-500/40",
-  FAILED: "bg-red-500/15 text-red-400 ring-red-500/40",
-};
+import { formatCurrency, formatDate } from "../design/lib/format.js";
+import { Badge, Button, Card, StatusPill } from "../design/primitives";
 
 /**
  * Renders ONE customer order from the actual /api/orders/my contract:
@@ -65,155 +37,162 @@ const UserOrderItem = ({ order, onCancel }) => {
   };
 
   return (
-    <li className="border border-[#2d2d44] bg-[#1f1f2e] rounded-lg p-4">
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-3">
-        <div className="flex-1 min-w-0">
+    <Card as="li" padding="md" className="list-none">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold text-white">Order #{order.id}</span>
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full ring-1 ${
-                STATUS_STYLES[status] || "bg-gray-500/15 text-gray-300 ring-gray-500/40"
-              }`}
-            >
-              {status || "UNKNOWN"}
-            </span>
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full ring-1 ${
-                payment
-                  ? PAYMENT_STYLES[paymentStatus] || "bg-gray-500/15 text-gray-300 ring-gray-500/40"
-                  : "bg-gray-500/15 text-gray-400 ring-gray-500/40"
-              }`}
-            >
-              {payment ? `Payment: ${paymentStatus || "UNKNOWN"}` : "No payment recorded"}
-            </span>
+            <span className="text-body font-semibold text-ink">Order #{order.id}</span>
+            <StatusPill status={status || "UNKNOWN"} surface="dark" />
+            {payment ? (
+              <StatusPill
+                kind="payment"
+                status={paymentStatus}
+                surface="dark"
+                label={`Payment: ${paymentStatus || "UNKNOWN"}`}
+              />
+            ) : (
+              <Badge tone="neutral">No payment recorded</Badge>
+            )}
           </div>
-          <p className="text-sm text-gray-400 mt-1">Placed: {formatDate(order.orderDate)}</p>
-          <p className="text-sm text-gray-300 mt-1 truncate">
+
+          <p className="mt-2 text-label text-ink-subtle">Placed: {formatDate(order.orderDate)}</p>
+          <p className="mt-1 truncate text-label text-ink-muted">
             {productNames || "No item details"}
             {totalQuantity > 0 && ` — ${totalQuantity} item${totalQuantity > 1 ? "s" : ""}`}
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-            <span className="text-white font-medium">
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-label">
+            <span className="font-medium text-ink">
               Total: {formatCurrency(order.totalAmount)}
             </span>
             {order.discountAmount > 0 && (
-              <span className="text-green-400">
+              <span className="text-state-success">
                 Discount{order.couponCode ? ` (${order.couponCode})` : ""}: -
                 {formatCurrency(order.discountAmount)}
               </span>
             )}
           </div>
         </div>
-        <div className="flex sm:flex-col items-start sm:items-end gap-2 shrink-0">
-          <button
+
+        <div className="flex shrink-0 items-start gap-2 sm:flex-col sm:items-end">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setExpanded((v) => !v)}
-            className="text-xs px-3 py-1 rounded border border-[#3b3b5c] text-gray-300 hover:text-white hover:border-blue-500 transition-colors cursor-pointer"
+            aria-expanded={expanded}
           >
+            {expanded ? (
+              <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+            )}
             {expanded ? "Hide details" : "View details"}
-          </button>
+          </Button>
           {canCancel && (
-            <button
-              onClick={handleCancel}
-              className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1 rounded transition-colors cursor-pointer"
-            >
+            <Button variant="danger" size="sm" onClick={handleCancel}>
+              <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
               Cancel
-            </button>
+            </Button>
           )}
         </div>
       </div>
 
       {expanded && (
-        <div className="mt-3 border-t border-[#2d2d44] pt-3 overflow-x-auto">
-          <table className="w-full text-sm text-left">
-            <thead>
-              <tr className="text-gray-400 text-xs uppercase">
-                <th className="py-1 pr-3">Product</th>
-                <th className="py-1 pr-3 text-right">Qty</th>
-                <th className="py-1 pr-3 text-right">Unit price</th>
-                <th className="py-1 text-right">Subtotal</th>
-              </tr>
-            </thead>
-            <tbody className="text-gray-200">
-              {items.map((item) => (
-                <tr key={item.id} className="border-t border-[#2d2d44]">
-                  <td className="py-1.5 pr-3">{item.product?.name || "Product"}</td>
-                  <td className="py-1.5 pr-3 text-right">{item.quantity}</td>
-                  <td className="py-1.5 pr-3 text-right">
-                    {formatCurrency(item.priceAtPurchase)}
-                  </td>
-                  <td className="py-1.5 text-right">
-                    {formatCurrency((item.priceAtPurchase || 0) * (item.quantity || 0))}
-                  </td>
+        <div className="mt-4 border-t border-white/[0.06] pt-4">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-label">
+              <thead>
+                <tr className="text-caption uppercase tracking-wide text-ink-subtle">
+                  <th scope="col" className="py-2 pr-3 font-medium">Product</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Qty</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Unit price</th>
+                  <th scope="col" className="py-2 text-right font-medium">Subtotal</th>
                 </tr>
-              ))}
-              {items.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="py-2 text-gray-400">
-                    No item details available for this order.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-          <div className="mt-2 flex justify-end items-center gap-4 text-sm">
+              </thead>
+              <tbody className="text-ink">
+                {items.map((item) => (
+                  <tr key={item.id} className="border-t border-white/[0.06]">
+                    <td className="py-2 pr-3">{item.product?.name || "Product"}</td>
+                    <td className="py-2 pr-3 text-right">{item.quantity}</td>
+                    <td className="py-2 pr-3 text-right">
+                      {formatCurrency(item.priceAtPurchase)}
+                    </td>
+                    <td className="py-2 text-right">
+                      {formatCurrency((item.priceAtPurchase || 0) * (item.quantity || 0))}
+                    </td>
+                  </tr>
+                ))}
+                {items.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-2 text-ink-muted">
+                      No item details available for this order.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-end gap-4 text-label">
             {order.discountAmount > 0 && (
-              <span className="text-green-400">
+              <span className="text-state-success">
                 Discount{order.couponCode ? ` (${order.couponCode})` : ""}: -
                 {formatCurrency(order.discountAmount)}
               </span>
             )}
-            <span className="text-white font-semibold">
+            <span className="font-semibold text-ink">
               Order total: {formatCurrency(order.totalAmount)}
             </span>
           </div>
 
           {/* Payment: only stored fields are displayed. */}
-          <div className="mt-3 border-t border-[#2d2d44] pt-3">
-            <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-2">
+          <div className="mt-4 rounded-field border border-white/[0.06] bg-surface-inset/70 p-4">
+            <h4 className="mb-2 flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-ink-subtle">
+              <ReceiptText className="h-3.5 w-3.5" aria-hidden="true" />
               Payment
             </h4>
             {payment ? (
-              <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-2 text-sm">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
                 <div>
-                  <dt className="text-gray-400 text-xs">Status</dt>
-                  <dd className="text-gray-100">{paymentStatus || "UNKNOWN"}</dd>
+                  <dt className="text-caption text-ink-subtle">Status</dt>
+                  <dd className="text-label text-ink">{paymentStatus || "UNKNOWN"}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-400 text-xs">Method</dt>
-                  <dd className="text-gray-100">{payment.method || "—"}</dd>
+                  <dt className="text-caption text-ink-subtle">Method</dt>
+                  <dd className="text-label text-ink">{payment.method || "—"}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-400 text-xs">Amount</dt>
-                  <dd className="text-gray-100">{formatCurrency(payment.amount)}</dd>
+                  <dt className="text-caption text-ink-subtle">Amount</dt>
+                  <dd className="text-label text-ink">{formatCurrency(payment.amount)}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-400 text-xs">Recorded</dt>
-                  <dd className="text-gray-100">{formatDate(payment.createdAt)}</dd>
+                  <dt className="text-caption text-ink-subtle">Recorded</dt>
+                  <dd className="text-label text-ink">{formatDate(payment.createdAt)}</dd>
                 </div>
                 {payment.transactionRef && (
                   <div className="col-span-2">
-                    <dt className="text-gray-400 text-xs">Transaction ref</dt>
-                    <dd className="text-gray-100 font-mono text-xs break-all">
+                    <dt className="text-caption text-ink-subtle">Transaction ref</dt>
+                    <dd className="break-all font-mono text-caption text-ink">
                       {payment.transactionRef}
                     </dd>
                   </div>
                 )}
                 {payment.invoiceNumber && (
                   <div className="col-span-2">
-                    <dt className="text-gray-400 text-xs">Invoice</dt>
-                    <dd className="text-gray-100 font-mono text-xs">{payment.invoiceNumber}</dd>
+                    <dt className="text-caption text-ink-subtle">Invoice</dt>
+                    <dd className="font-mono text-caption text-ink">{payment.invoiceNumber}</dd>
                   </div>
                 )}
               </dl>
             ) : (
-              <p className="text-sm text-gray-400">
+              <p className="text-label text-ink-muted">
                 No payment has been recorded for this order yet.
               </p>
             )}
           </div>
         </div>
       )}
-    </li>
+    </Card>
   );
 };
 
