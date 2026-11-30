@@ -2,6 +2,7 @@ import React, { Suspense, lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Login from "./auth/Login.jsx";
 import Register from "./auth/Register.jsx";
+import Home from "./pages/Home.jsx";
 import PrivateRoute from "./components/PrivateRoute.jsx";
 
 // Dashboards are code-split (React.lazy) so the initial bundle served to the
@@ -25,6 +26,10 @@ const App = () => {
   return (
     <Suspense fallback={<RouteFallback />}>
       <Routes>
+      {/* Public marketing homepage. Signed-in visitors get a continuation link to
+          their own surface; the guards below are unchanged. */}
+      <Route path="/" element={<Home />} />
+
       {/* Auth */}
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
