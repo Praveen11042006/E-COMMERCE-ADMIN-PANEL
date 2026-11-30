@@ -1,0 +1,194 @@
+/* ============================================================================
+   Design tokens — single source of truth for the "3D Spatial" UI.
+   ----------------------------------------------------------------------------
+   Colour tokens are stored as SPACE-SEPARATED RGB CHANNELS so Tailwind can
+   apply opacity modifiers (e.g. `bg-surface-1/60`) and plain CSS can wrap them
+   with `rgb(var(--token) / <alpha>)`.
+
+   The hex value each token corresponds to is noted in the comment beside it.
+   Do not hard-code colours in components: use these tokens (via Tailwind
+   `theme.extend` in tailwind.config.js) instead.
+   ============================================================================ */
+
+:root {
+  /* ---- Surfaces (dark spatial canvas) ---------------------------------- */
+  --surface-0: 7 11 20;        /* #070B14 — page canvas, deepest layer      */
+  --surface-1: 11 16 32;       /* #0B1020 — base panel                      */
+  --surface-2: 17 24 39;       /* #111827 — raised card                     */
+  --surface-3: 25 33 50;       /* #192132 — floating / hovered surface      */
+  --surface-inset: 5 8 15;     /* #05080F — wells, table headers            */
+
+  /* ---- Glass ----------------------------------------------------------- */
+  --glass-tint: 255 255 255;   /* tint used with low alpha                  */
+  --glass-alpha: 0.04;         /* rgba(255,255,255,0.04) base glass fill    */
+  --glass-alpha-strong: 0.07;  /* hovered glass                             */
+  --glass-border-alpha: 0.1;   /* hairline around glass surfaces            */
+  --glass-blur: 18px;          /* backdrop-filter radius                    */
+
+  /* ---- Foreground ------------------------------------------------------ */
+  --fg-primary: 232 236 244;   /* #E8ECF4 — headings, primary copy          */
+  --fg-muted: 147 161 181;     /* #93A1B5 — secondary copy                  */
+  --fg-subtle: 130 145 166;    /* #8291A6 — captions/placeholders (5.5:1 on
+                                  surface-2; the darker #64748B only reached
+                                  3.7:1 and failed AA for small text)       */
+  --fg-inverse: 7 11 20;       /* text on light/accent fills                */
+
+  /* ---- Accents --------------------------------------------------------- */
+  --accent-primary: 79 70 229;   /* #4F46E5 — primary action                */
+  --accent-secondary: 34 211 238;/* #22D3EE — highlight, data accent        */
+  --accent-soft: 129 140 248;    /* #818CF8 — focus ring, hover glow        */
+  --accent-wash: 99 102 241;     /* #6366F1 — gradient partner              */
+
+  /* ---- Semantic states ------------------------------------------------- */
+  --state-success: 52 211 153;   /* #34D399                                 */
+  --state-warning: 251 191 36;   /* #FBBF24                                 */
+  --state-danger: 248 113 113;   /* #F87171                                 */
+  --state-info: 96 165 250;      /* #60A5FA                                 */
+  --state-neutral: 148 163 184;  /* #94A3B8                                 */
+
+  /* ---- Borders --------------------------------------------------------- */
+  --border-subtle: 255 255 255;  /* used at low alpha                       */
+  --border-subtle-alpha: 0.08;
+  --border-strong-alpha: 0.16;
+  --border-solid: 51 65 85;      /* #334155 — opaque divider on light UI    */
+  /* Opaque field boundary. The old 10%-white hairline composited to 1.29:1
+     against surface-1 and failed WCAG 1.4.11 (3:1 for UI component
+     boundaries). #5A697E measures 3.39:1 on surface-1, 3.17:1 on surface-2
+     and 3.47:1 on surface-0, while staying visually quiet. */
+  --border-field: 90 105 126;    /* #5A697E — input/select/textarea outline  */
+
+  /* ---- Elevation ------------------------------------------------------- */
+  --shadow-lift: 0 1px 1px rgb(0 0 0 / 0.4),
+                 0 24px 60px -24px rgb(0 0 0 / 0.9);
+  --shadow-panel: inset 0 1px 0 rgb(255 255 255 / 0.06),
+                  0 18px 40px -20px rgb(0 0 0 / 0.85);
+  --shadow-inset-hi: inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --shadow-glow: 0 0 0 1px rgb(var(--accent-primary) / 0.35),
+                 0 8px 32px -8px rgb(var(--accent-primary) / 0.45);
+
+  /* ---- Radii ----------------------------------------------------------- */
+  /* Named to avoid colliding with Tailwind's `rounded-lg` etc.              */
+  --radius-card: 18px;
+  --radius-panel: 24px;
+  --radius-slab: 32px;
+  --radius-field: 12px;
+  --radius-pill: 999px;
+
+  /* ---- Typography ------------------------------------------------------ */
+  /* System stack only: no network request, no bundled font dependency.     */
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  --text-display-xl: 3rem;      /* 48px — storefront hero                  */
+  --text-display: 2.25rem;      /* 36px — page hero                        */
+  --text-h1: 1.75rem;           /* 28px — page title                       */
+  --text-h2: 1.375rem;          /* 22px — section title                    */
+  --text-h3: 1.125rem;          /* 18px — card title                       */
+  --text-body: 0.9375rem;       /* 15px — body copy                        */
+  --text-label: 0.8125rem;      /* 13px — form labels, meta                */
+  --text-caption: 0.75rem;      /* 12px — captions, badges                 */
+  --text-metric: 2rem;          /* 32px — KPI values                       */
+
+  --leading-tight: 1.1;
+  --leading-snug: 1.3;
+  --leading-normal: 1.55;
+  --tracking-tight: -0.02em;
+  --tracking-wide: 0.06em;
+
+  /* ---- Spacing --------------------------------------------------------- */
+  --space-1: 0.25rem;   /* 4px  */
+  --space-2: 0.5rem;    /* 8px  */
+  --space-3: 0.75rem;   /* 12px */
+  --space-4: 1rem;      /* 16px */
+  --space-5: 1.25rem;   /* 20px */
+  --space-6: 1.5rem;    /* 24px */
+  --space-8: 2rem;      /* 32px */
+  --space-10: 2.5rem;   /* 40px */
+  --space-12: 3rem;     /* 48px */
+  --space-gutter: 1.5rem;      /* page padding                     */
+  --space-rail: 72px;          /* collapsed admin sidebar          */
+  --space-rail-wide: 248px;    /* expanded admin sidebar           */
+
+  /* ---- Motion ---------------------------------------------------------- */
+  --duration-instant: 80ms;
+  --duration-fast: 140ms;
+  --duration-base: 220ms;
+  --duration-slow: 360ms;
+  --ease-spatial: cubic-bezier(0.22, 1, 0.36, 1);  /* enter, decelerate   */
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);         /* leave, accelerate   */
+
+  /* ---- Focus ring ------------------------------------------------------ */
+  --focus-ring-color: 129 140 248;   /* accent-soft                      */
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 2px;
+  --focus-ring: 0 0 0 var(--focus-ring-width) rgb(var(--focus-ring-color));
+
+  /* ---- Stacking order -------------------------------------------------- */
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky: 20;
+  --z-overlay: 40;
+  --z-modal: 60;
+  --z-toast: 80;
+}
+
+/* ----------------------------------------------------------------------------
+   Base helpers built purely from tokens. Low-specificity, additive: nothing
+   here changes existing component styling until a component opts in.
+   ---------------------------------------------------------------------------- */
+
+.spatial-canvas {
+  background-color: rgb(var(--surface-0));
+  background-image:
+    radial-gradient(
+      1200px 600px at 20% -10%,
+      rgb(var(--accent-primary) / 0.18),
+      transparent 60%
+    ),
+    linear-gradient(180deg, rgb(var(--surface-0)), rgb(var(--surface-1)));
+  color: rgb(var(--fg-primary));
+}
+
+.glass-panel {
+  background-color: rgb(var(--glass-tint) / var(--glass-alpha));
+  border: 1px solid rgb(var(--glass-tint) / var(--glass-border-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+}
+
+/* Tabular figures keep KPI columns and money aligned. */
+.numeric {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Accessible focus ring, opt-in via .focus-ring on interactive elements. */
+.focus-ring:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+  border-radius: var(--radius-field);
+}
+
+/* ----------------------------------------------------------------------------
+   Reduced motion: honour the OS setting. Motion is a garnish, never a
+   requirement, so everything resolves instantly instead of animating.
+   ---------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-instant: 1ms;
+    --duration-fast: 1ms;
+    --duration-base: 1ms;
+    --duration-slow: 1ms;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+}
