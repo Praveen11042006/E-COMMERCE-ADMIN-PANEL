@@ -1,6 +1,12 @@
 import React, { useEffect, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchOrdersPaged, fetchOrderStats, exportOrdersCsv, updateOrderStatus, deleteOrder } from "../utils/api";
+import {
+  fetchOrdersPaged,
+  fetchOrderStats,
+  exportOrdersCsv,
+  updateOrderStatus,
+  deleteOrder,
+} from "../utils/api";
 import {
   Package,
   Truck,
@@ -9,7 +15,6 @@ import {
   Search,
   Filter,
   Eye,
-  Calendar,
   DollarSign,
   User,
   MapPin,
@@ -23,6 +28,35 @@ import {
   ShoppingCart,
   X,
 } from "lucide-react";
+import {
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  IconButton,
+  Input,
+  Panel,
+  SectionHeader,
+  Spinner,
+  StatusPill,
+} from "../design/primitives";
+import { formatCurrency } from "../design/lib/format";
+import { cn } from "../design/lib/cn";
+
+const fieldBase =
+  "w-full rounded-field border border-white/10 bg-surface-inset/80 px-3 py-2.5 " +
+  "text-body text-ink transition-colors focus:border-accent-soft focus:outline-none " +
+  "focus:ring-2 focus:ring-accent-soft/30";
+
+const money = (value) =>
+  formatCurrency(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const KPI_TILES = [
+  { key: "total", label: "Total Orders", icon: ShoppingCart, tone: "text-accent-soft", bg: "bg-accent/15" },
+  { key: "pending", label: "Pending", icon: Clock, tone: "text-state-warning", bg: "bg-state-warning/15" },
+  { key: "shipped", label: "Shipped", icon: Truck, tone: "text-state-info", bg: "bg-state-info/15" },
+  { key: "delivered", label: "Delivered", icon: CheckCircle, tone: "text-state-success", bg: "bg-state-success/15" },
+];
 
 const OrderList = ({ onViewOrder }) => {
   // State management
@@ -46,8 +80,12 @@ const OrderList = ({ onViewOrder }) => {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
   const [stats, setStats] = useState({
-    total: 0, pending: 0, shipped: 0, delivered: 0,
-    totalRevenue: 0, averageOrderValue: 0,
+    total: 0,
+    pending: 0,
+    shipped: 0,
+    delivered: 0,
+    totalRevenue: 0,
+    averageOrderValue: 0,
   });
 
   const ordersPerPage = 8;
@@ -216,9 +254,7 @@ const OrderList = ({ onViewOrder }) => {
       setActionLoading(true);
       await updateOrderStatus(id, status);
       setOrders((prevOrders) =>
-        prevOrders.map((order) =>
-          order.id === id ? { ...order, status } : order
-        )
+        prevOrders.map((order) => (order.id === id ? { ...order, status } : order))
       );
       setSuccessMessage(`Order #${id} status updated to ${status}`);
       setTimeout(loadOrders, 1000);
@@ -253,7 +289,6 @@ const OrderList = ({ onViewOrder }) => {
     navigate(`/admin/orders/${id}`);
   };
 
-
   const handleExportOrders = useCallback(async () => {
     try {
       // Phase 10C: the export is produced by the server for ALL orders
@@ -279,28 +314,21 @@ const OrderList = ({ onViewOrder }) => {
     }
   }, [buildQueryParams]);
 
-  const getStatusBadge = (status) => {
-    const baseClasses = "px-2 py-1 rounded-md text-xs font-medium uppercase tracking-wider";
-    switch (status) {
-      case "PENDING":
-        return `${baseClasses} bg-yellow-100 text-yellow-800`;
-      case "SHIPPED":
-        return `${baseClasses} bg-blue-100 text-blue-800`;
-      case "DELIVERED":
-        return `${baseClasses} bg-green-100 text-green-800`;
-      case "CANCELLED":
-        return `${baseClasses} bg-red-100 text-red-800`;
-      default:
-        return `${baseClasses} bg-gray-100 text-gray-800`;
-    }
+  const clearAllFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("ALL");
+    setDateFilter("ALL");
+    setAmountFilter("ALL");
+    setSortBy("orderDate");
+    setSortOrder("desc");
   };
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin"></div>
-          <p className="text-gray-600 text-lg font-medium">Loading orders...</p>
+      <div className="flex min-h-[24rem] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Spinner size="lg" label="" />
+          <p className="text-label text-ink-muted">Loading orders...</p>
         </div>
       </div>
     );
@@ -308,486 +336,494 @@ const OrderList = ({ onViewOrder }) => {
 
   if (error && orders.length === 0) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-50">
-        <div className="text-center max-w-md p-6 bg-white rounded-lg shadow-sm">
-          <AlertCircle className="w-16 h-16 text-red-500 mx-auto mb-4" />
-          <h3 className="text-xl font-semibold text-gray-900 mb-2">Unable to Load Orders</h3>
-          <p className="text-red-600 mb-4">{error}</p>
-          <button
-            onClick={loadOrders}
-            className="flex items-center gap-2 px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors mx-auto"
-          >
-            <RefreshCw className="w-4 h-4" />
-            Try Again
-          </button>
-        </div>
-      </div>
+      <ErrorState
+        title="Unable to Load Orders"
+        message={error}
+        onRetry={loadOrders}
+        retryLabel="Try Again"
+        className="mx-auto mt-10 max-w-xl"
+      />
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <div className="bg-white shadow-sm border-b">
-        <div className="max-w-7xl mx-auto px-6 py-4">
-          <div className="flex justify-between items-center">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
-                <Package className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-semibold text-gray-900">Order Management</h1>
-                <p className="text-sm text-gray-600">Manage your e-commerce orders</p>
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <button
-                onClick={loadOrders}
-                disabled={loading || actionLoading}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
-              >
-                <RefreshCw className={`w-4 h-4 ${loading || actionLoading ? "animate-spin" : ""}`} />
-                Refresh
-              </button>
-              <button
-                onClick={handleExportOrders}
-                disabled={orders.length === 0}
-                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
-              >
-                <Download className="w-4 h-4" />
-                Export CSV
-              </button>
-            </div>
-          </div>
+    <div className="space-y-6">
+      <SectionHeader
+        level={1}
+        eyebrow="Operations"
+        title="Order Management"
+        description="Manage your e-commerce orders."
+        actions={
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={loadOrders}
+              disabled={loading || actionLoading}
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", (loading || actionLoading) && "animate-spin motion-reduce:animate-none")}
+                aria-hidden="true"
+              />
+              Refresh
+            </Button>
+            <Button
+              size="sm"
+              onClick={handleExportOrders}
+              disabled={orders.length === 0}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </Button>
+          </>
+        }
+      />
+
+      {/* Messages */}
+      {successMessage && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-card border border-state-success/30 bg-state-success/10 px-4 py-3 text-state-success"
+        >
+          <CheckCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="text-label font-medium">{successMessage}</span>
         </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-card border border-state-danger/30 bg-state-danger/10 px-4 py-3 text-state-danger"
+        >
+          <AlertCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
+          <span className="text-label font-medium">{error}</span>
+        </div>
+      )}
+
+      {/* Statistics */}
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        {KPI_TILES.map(({ key, label, icon, tone, bg }) => {
+          const TileIcon = icon;
+
+          return (
+          <Card key={key} padding="sm" className="flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate text-caption text-ink-subtle">{label}</p>
+              <p className={cn("text-metric font-semibold leading-tight", tone)}>
+                {stats[key]}
+              </p>
+            </div>
+            <span aria-hidden="true" className={cn("flex h-9 w-9 items-center justify-center rounded-field", bg, tone)}>
+              <TileIcon className="h-4 w-4" />
+            </span>
+          </Card>
+          );
+        })}
+
+        <Card padding="sm" className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-caption text-ink-subtle">Revenue</p>
+            <p className="truncate text-h3 font-semibold leading-tight text-state-success">
+              {money(stats.totalRevenue)}
+            </p>
+          </div>
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-field bg-state-success/15 text-state-success">
+            <DollarSign className="h-4 w-4" />
+          </span>
+        </Card>
+
+        <Card padding="sm" className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate text-caption text-ink-subtle">Avg Order</p>
+            <p className="truncate text-h3 font-semibold leading-tight text-accent-soft">
+              {money(stats.averageOrderValue)}
+            </p>
+          </div>
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-field bg-accent/15 text-accent-soft">
+            <TrendingUp className="h-4 w-4" />
+          </span>
+        </Card>
       </div>
 
-      <div className="max-w-7xl mx-auto px-6 py-6">
-        {/* Messages */}
-        {successMessage && (
-          <div className="mb-6 bg-green-50 border border-green-200 rounded-lg p-4 flex items-center gap-3">
-            <CheckCircle className="w-5 h-5 text-green-600 flex-shrink-0" />
-            <span className="text-green-800 font-medium">{successMessage}</span>
-          </div>
-        )}
-
-        {error && (
-          <div className="mb-6 bg-red-50 border border-red-200 rounded-lg p-4 flex items-center gap-3">
-            <AlertCircle className="w-5 h-5 text-red-600 flex-shrink-0" />
-            <span className="text-red-800 font-medium">{error}</span>
-          </div>
-        )}
-
-        {/* Statistics */}
-        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 mb-6">
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Total Orders</p>
-                <p className="text-2xl font-bold text-blue-600">{stats.total}</p>
-              </div>
-              <ShoppingCart className="w-6 h-6 text-blue-600" />
-            </div>
-          </div>
-          
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Pending</p>
-                <p className="text-2xl font-bold text-yellow-600">{stats.pending}</p>
-              </div>
-              <Clock className="w-6 h-6 text-yellow-600" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Shipped</p>
-                <p className="text-2xl font-bold text-blue-600">{stats.shipped}</p>
-              </div>
-              <Truck className="w-6 h-6 text-blue-600" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Delivered</p>
-                <p className="text-2xl font-bold text-green-600">{stats.delivered}</p>
-              </div>
-              <CheckCircle className="w-6 h-6 text-green-600" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Revenue</p>
-                <p className="text-2xl font-bold text-green-600">₹{stats.totalRevenue.toFixed(2)}</p>
-              </div>
-              <DollarSign className="w-6 h-6 text-green-600" />
-            </div>
-          </div>
-
-          <div className="bg-white rounded-lg p-4 border border-gray-200">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600">Avg Order</p>
-                <p className="text-2xl font-bold text-purple-600">₹{stats.averageOrderValue.toFixed(2)}</p>
-              </div>
-              <TrendingUp className="w-6 h-6 text-purple-600" />
-            </div>
-          </div>
+      {/* Search and Filters */}
+      <Panel>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-h3 font-semibold text-ink">Search &amp; Filters</h2>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+            aria-expanded={showAdvancedFilters}
+          >
+            <Filter className="h-4 w-4" aria-hidden="true" />
+            {showAdvancedFilters ? "Hide" : "Show"} Advanced
+          </Button>
         </div>
 
-        {/* Search and Filters */}
-        <div className="bg-white rounded-lg border border-gray-200 mb-6">
-          <div className="p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-medium text-gray-900">Search & Filters</h3>
-              <button
-                onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-                className="flex items-center gap-2 text-blue-600 hover:text-blue-700 transition-colors text-sm"
-              >
-                <Filter className="w-4 h-4" />
-                {showAdvancedFilters ? "Hide" : "Show"} Advanced
-              </button>
-            </div>
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+          <div className="lg:col-span-2">
+            <Input
+              label="Search orders"
+              type="text"
+              placeholder="Search orders, customers, emails..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              leadingIcon={<Search className="h-4 w-4" />}
+            />
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="lg:col-span-2">
-                <div className="relative">
-                  <Search className="w-4 h-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                  <input
-                    type="text"
-                    placeholder="Search orders, customers, emails..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  />
-                </div>
-              </div>
+          <label className="block">
+            <span className="mb-1.5 block text-label font-medium text-ink-muted">Status</span>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={fieldBase}
+            >
+              <option value="ALL">All Status</option>
+              <option value="PENDING">Pending</option>
+              <option value="SHIPPED">Shipped</option>
+              <option value="DELIVERED">Delivered</option>
+              <option value="CANCELLED">Cancelled</option>
+            </select>
+          </label>
 
+          <label className="block">
+            <span className="mb-1.5 block text-label font-medium text-ink-muted">Sort</span>
+            <select
+              value={`${sortBy}-${sortOrder}`}
+              onChange={(e) => {
+                const [field, order] = e.target.value.split("-");
+                setSortBy(field);
+                setSortOrder(order);
+              }}
+              className={fieldBase}
+            >
+              <option value="orderDate-desc">Newest First</option>
+              <option value="orderDate-asc">Oldest First</option>
+              <option value="totalAmount-desc">Highest Amount</option>
+              <option value="totalAmount-asc">Lowest Amount</option>
+              <option value="customerName-asc">Customer A-Z</option>
+              <option value="customerName-desc">Customer Z-A</option>
+            </select>
+          </label>
+        </div>
+
+        {showAdvancedFilters && (
+          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-white/[0.06] pt-4 md:grid-cols-3">
+            <label className="block">
+              <span className="mb-1.5 block text-label font-medium text-ink-muted">Date</span>
               <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className={fieldBase}
               >
-                <option value="ALL">All Status</option>
-                <option value="PENDING">Pending</option>
-                <option value="SHIPPED">Shipped</option>
-                <option value="DELIVERED">Delivered</option>
-                <option value="CANCELLED">Cancelled</option>
+                <option value="ALL">All Time</option>
+                <option value="TODAY">Today</option>
+                <option value="WEEK">This Week</option>
+                <option value="MONTH">This Month</option>
               </select>
+            </label>
 
+            <label className="block">
+              <span className="mb-1.5 block text-label font-medium text-ink-muted">Amount</span>
               <select
-                value={`${sortBy}-${sortOrder}`}
-                onChange={(e) => {
-                  const [field, order] = e.target.value.split("-");
-                  setSortBy(field);
-                  setSortOrder(order);
-                }}
-                className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                value={amountFilter}
+                onChange={(e) => setAmountFilter(e.target.value)}
+                className={fieldBase}
               >
-                <option value="orderDate-desc">Newest First</option>
-                <option value="orderDate-asc">Oldest First</option>
-                <option value="totalAmount-desc">Highest Amount</option>
-                <option value="totalAmount-asc">Lowest Amount</option>
-                <option value="customerName-asc">Customer A-Z</option>
-                <option value="customerName-desc">Customer Z-A</option>
+                <option value="ALL">All Amounts</option>
+                <option value="LOW">Under ₹500</option>
+                <option value="MEDIUM">₹500 - ₹1500</option>
+                <option value="HIGH">Above ₹1500</option>
               </select>
+            </label>
+
+            <div className="flex items-end">
+              <Button variant="secondary" className="w-full" onClick={clearAllFilters}>
+                Clear All Filters
+              </Button>
             </div>
+          </div>
+        )}
+      </Panel>
 
-            {showAdvancedFilters && (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 mt-4 border-t border-gray-200">
-                <select
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="ALL">All Time</option>
-                  <option value="TODAY">Today</option>
-                  <option value="WEEK">This Week</option>
-                  <option value="MONTH">This Month</option>
-                </select>
+      {/* Orders Count */}
+      {orders.length > 0 && (
+        <div className="text-label text-ink-muted">
+          Showing {(currentPage - 1) * ordersPerPage + 1} to{" "}
+          {Math.min(currentPage * ordersPerPage, totalElements)} of {totalElements} orders
+          {totalElements !== stats.total && (
+            <span className="text-accent-soft"> (filtered from {stats.total} total)</span>
+          )}
+        </div>
+      )}
 
-                <select
-                  value={amountFilter}
-                  onChange={(e) => setAmountFilter(e.target.value)}
-                  className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                >
-                  <option value="ALL">All Amounts</option>
-                  <option value="LOW">Under ₹500</option>
-                  <option value="MEDIUM">₹500 - ₹1500</option>
-                  <option value="HIGH">Above ₹1500</option>
-                </select>
-
-                <button
+      {/* Orders Grid */}
+      {orders.length === 0 ? (
+        <Panel>
+          <EmptyState
+            icon={Package}
+            title={stats.total === 0 ? "No orders yet" : "No orders match your filters"}
+            description={
+              stats.total === 0
+                ? "When you receive orders, they will appear here."
+                : "Try adjusting your search criteria or clearing filters."
+            }
+            action={
+              stats.total > 0 ? (
+                <Button
                   onClick={() => {
                     setSearchTerm("");
                     setStatusFilter("ALL");
                     setDateFilter("ALL");
                     setAmountFilter("ALL");
-                    setSortBy("orderDate");
-                    setSortOrder("desc");
                   }}
-                  className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
                 >
-                  Clear All Filters
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Orders Count */}
-        {orders.length > 0 && (
-          <div className="mb-4 text-sm text-gray-600">
-            Showing {(currentPage - 1) * ordersPerPage + 1} to{" "}
-            {Math.min(currentPage * ordersPerPage, totalElements)} of{" "}
-            {totalElements} orders
-            {totalElements !== stats.total && (
-              <span className="text-blue-600"> (filtered from {stats.total} total)</span>
-            )}
-          </div>
-        )}
-
-        {/* Orders Grid */}
-        {orders.length === 0 ? (
-          <div className="bg-white rounded-lg border border-gray-200 p-12 text-center">
-            <Package className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-xl font-medium text-gray-900 mb-2">
-              {stats.total === 0 ? "No orders yet" : "No orders match your filters"}
-            </h3>
-            <p className="text-gray-600 mb-4">
-              {stats.total === 0
-                ? "When you receive orders, they will appear here."
-                : "Try adjusting your search criteria or clearing filters."}
-            </p>
-            {stats.total > 0 && (
-              <button
-                onClick={() => {
-                  setSearchTerm("");
-                  setStatusFilter("ALL");
-                  setDateFilter("ALL");
-                  setAmountFilter("ALL");
-                }}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                Clear Filters
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {orders.map((order) => (
-              <div
-                key={order.id}
-                className="bg-white rounded-lg border border-gray-200 hover:shadow-md transition-shadow"
-                data-testid={`order-card-${order.id}`}
-              >
-                {/* Order Header */}
-                <div className="p-4 border-b border-gray-100 bg-gray-50">
-                  <div className="flex justify-between items-start mb-2">
-                    <div>
-                      <h3 className="font-semibold text-gray-900">#{order.id}</h3>
-                      <p className="text-xs text-gray-500">
-                        {new Date(order.orderDate).toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </p>
-                    </div>
-                    <span className={getStatusBadge(order.status)}>{order.status}</span>
-                  </div>
+                  Clear Filters
+                </Button>
+              ) : null
+            }
+          />
+        </Panel>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {orders.map((order) => (
+            <Card
+              key={order.id}
+              padding="none"
+              interactive
+              className="flex flex-col overflow-hidden"
+              data-testid={`order-card-${order.id}`}
+            >
+              {/* Order Header */}
+              <div className="flex items-start justify-between gap-2 border-b border-white/[0.06] bg-surface-inset/50 px-4 py-3">
+                <div className="min-w-0">
+                  <h3 className="truncate text-body font-semibold text-ink">#{order.id}</h3>
+                  <p className="text-caption text-ink-subtle">
+                    {new Date(order.orderDate).toLocaleDateString("en-GB", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
                 </div>
+                <StatusPill status={order.status} />
+              </div>
 
-                {/* Order Content */}
-                <div className="p-4">
-                  {/* Customer Info */}
-                  <div className="mb-4">
-                    <div className="flex items-center gap-2 mb-1">
-                      <User className="w-4 h-4 text-gray-400" />
-                      <span className="font-medium text-gray-900 text-sm">{order.customerName}</span>
-                    </div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <Mail className="w-4 h-4 text-gray-400" />
-                      <span className="text-gray-600 text-xs">{order.customerEmail}</span>
-                    </div>
-                    {order.customerPhone && (
-                      <div className="flex items-center gap-2 mb-1">
-                        <Phone className="w-4 h-4 text-gray-400" />
-                        <span className="text-gray-600 text-xs">{order.customerPhone}</span>
-                      </div>
-                    )}
-                    <div className="flex items-start gap-2">
-                      <MapPin className="w-4 h-4 text-gray-400 mt-0.5 flex-shrink-0" />
-                      <span className="text-gray-600 text-xs line-clamp-2 leading-relaxed">
-                        {order.shippingAddress}
+              {/* Order Content */}
+              <div className="flex flex-1 flex-col px-4 py-3">
+                <div className="mb-3 space-y-1">
+                  <div className="flex items-center gap-2">
+                    <User className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span className="truncate text-label font-medium text-ink">
+                      {order.customerName}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Mail className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span className="truncate text-caption text-ink-muted">
+                      {order.customerEmail}
+                    </span>
+                  </div>
+                  {order.customerPhone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                      <span className="truncate text-caption text-ink-muted">
+                        {order.customerPhone}
                       </span>
                     </div>
+                  )}
+                  <div className="flex items-start gap-2">
+                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle" aria-hidden="true" />
+                    <span className="line-clamp-2 text-caption leading-relaxed text-ink-muted">
+                      {order.shippingAddress}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Order Summary */}
+                <div className="mt-auto border-t border-white/[0.06] pt-3">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <span className="text-body font-semibold text-state-success">
+                      {money(order.totalAmount)}
+                    </span>
+                    <span className="text-caption text-ink-subtle">
+                      {order.orderItems?.length || 0} items
+                    </span>
                   </div>
 
-                  {/* Order Summary */}
-                  <div className="border-t border-gray-100 pt-3 mb-4">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-lg font-bold text-green-600">₹{order.totalAmount.toFixed(2)}</span>
-                      <span className="text-xs text-gray-500">{order.orderItems?.length || 0} items</span>
-                    </div>
-
-                    {order.orderItems?.length > 0 && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-700 mb-1">Items:</p>
-                        <div className="text-xs text-gray-600 space-y-0.5">
-                          {order.orderItems.slice(0, 2).map((item, index) => (
-                            <div key={item.id || index} className="truncate">
-                              {item.product?.name || "Product"} × {item.quantity} (₹
-                              {item.priceAtPurchase || item.price || 0})
-                            </div>
-                          ))}
-                          {order.orderItems.length > 2 && (
-                            <div className="text-gray-500 italic">+{order.orderItems.length - 2} more items</div>
-                          )}
-                        </div>
+                  {order.orderItems?.length > 0 && (
+                    <div>
+                      <p className="mb-1 text-caption font-medium text-ink-muted">Items:</p>
+                      <div className="space-y-0.5 text-caption text-ink-muted">
+                        {order.orderItems.slice(0, 2).map((item, index) => (
+                          <div key={item.id || index} className="truncate">
+                            {item.product?.name || "Product"} × {item.quantity} (₹
+                            {item.priceAtPurchase || item.price || 0})
+                          </div>
+                        ))}
+                        {order.orderItems.length > 2 && (
+                          <div className="italic text-ink-subtle">
+                            +{order.orderItems.length - 2} more items
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="mt-3 space-y-2">
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      onClick={(e) => handleViewDetails(e, order.id)}
+                      data-testid={`view-button-${order.id}`}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      View Details
+                    </Button>
+                    <IconButton
+                      variant="danger"
+                      size="sm"
+                      label="Delete Order"
+                      onClick={(e) => handleDeleteOrder(e, order.id)}
+                      disabled={actionLoading}
+                    >
+                      <Trash2 />
+                    </IconButton>
                   </div>
 
-                  {/* Action Buttons */}
-                  <div className="space-y-2">
-                    <div className="flex gap-2">
-                      <button
-                        onClick={(e) => handleViewDetails(e, order.id)}
-                        className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-xs font-medium"
-                        data-testid={`view-button-${order.id}`}
-                      >
-                        <Eye className="w-3 h-3" />
-                        View Details
-                      </button>
-                      <button
-                        onClick={(e) => handleDeleteOrder(e, order.id)}
-                        disabled={actionLoading}
-                        className="px-3 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors disabled:opacity-50"
-                        title="Delete Order"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-
-                    {/* Status Action Buttons */}
-                    <div className="flex gap-1 text-xs">
-                      {order.status === "PENDING" && (
-                        <>
-                                                    <button
-                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
-                            onClick={(e) => handleUpdateStatus(e, order.id, "SHIPPED")}
-                            disabled={actionLoading}
-                          >
-                            <Truck className="w-3 h-3" />
-                            Ship
-                          </button>
-                          <button
-                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-gray-500 text-white rounded-md hover:bg-gray-600 transition-colors"
-                            onClick={(e) => handleUpdateStatus(e, order.id, "CANCELLED")}
-                            disabled={actionLoading}
-                          >
-                            <X className="w-3 h-3" />
-                            Cancel
-                          </button>
-                        </>
-                      )}
-                      {order.status === "SHIPPED" && (
-                        <>
-                          <button
-                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors"
-                            onClick={(e) => handleUpdateStatus(e, order.id, "DELIVERED")}
-                            disabled={actionLoading}
-                          >
-                            <CheckCircle className="w-3 h-3" />
-                            Deliver
-                          </button>
-                          <button
-                            className="flex-1 flex items-center justify-center gap-1 px-2 py-1.5 bg-gray-500 text-white rounded-md hover:bg-gray-600 transition-colors"
-                            onClick={(e) => handleUpdateStatus(e, order.id, "CANCELLED")}
-                            disabled={actionLoading}
-                          >
-                            <X className="w-3 h-3" />
-                            Cancel
-                          </button>
-                        </>
-                      )}
-                    </div>
+                  {/* Status Action Buttons */}
+                  <div className="flex gap-1">
+                    {order.status === "PENDING" && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="flex-1"
+                          onClick={(e) => handleUpdateStatus(e, order.id, "SHIPPED")}
+                          disabled={actionLoading}
+                        >
+                          <Truck className="h-3.5 w-3.5" aria-hidden="true" />
+                          Ship
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="flex-1"
+                          onClick={(e) => handleUpdateStatus(e, order.id, "CANCELLED")}
+                          disabled={actionLoading}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          Cancel
+                        </Button>
+                      </>
+                    )}
+                    {order.status === "SHIPPED" && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="success"
+                          className="flex-1"
+                          onClick={(e) => handleUpdateStatus(e, order.id, "DELIVERED")}
+                          disabled={actionLoading}
+                        >
+                          <CheckCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Deliver
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="flex-1"
+                          onClick={(e) => handleUpdateStatus(e, order.id, "CANCELLED")}
+                          disabled={actionLoading}
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden="true" />
+                          Cancel
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
-        )}
+            </Card>
+          ))}
+        </div>
+      )}
 
-        {/* Pagination */}
-        {totalPages > 1 && (
-          <div className="mt-8 flex items-center justify-center gap-2">
-            <button
-              data-testid="page-prev"
-              disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
-              className="px-4 py-2 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
-            >
-              Previous
-            </button>
-
-            <div className="flex gap-1">
-              {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
-                let pageNum;
-                if (totalPages <= 7) {
-                  pageNum = i + 1;
-                } else if (currentPage <= 4) {
-                  pageNum = i + 1;
-                } else if (currentPage >= totalPages - 3) {
-                  pageNum = totalPages - 6 + i;
-                } else {
-                  pageNum = currentPage - 3 + i;
-                }
-
-                return (
-                  <button
-                    key={pageNum}
-                    onClick={() => setCurrentPage(pageNum)}
-                    className={`px-3 py-2 rounded-md transition-colors text-sm ${
-                      currentPage === pageNum
-                        ? "bg-blue-600 text-white"
-                        : "bg-white border border-gray-300 hover:bg-gray-50 text-gray-700"
-                    }`}
-                  >
-                    {pageNum}
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              data-testid="page-next"
-              disabled={currentPage === totalPages}
-              onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
-              className="px-4 py-2 bg-white border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors text-sm"
-            >
-              Next
-            </button>
-          </div>
-        )}
-
-        {totalPages > 1 && (
-          <div className="mt-4 text-center">
-            <p className="text-gray-600 text-sm">
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <Panel padded={false} bodyClassName="p-3">
+          <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-between">
+            <p className="text-label text-ink-muted">
               Page {currentPage} of {totalPages}
             </p>
+
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="page-prev"
+                disabled={currentPage === 1}
+                onClick={() => setCurrentPage((prev) => Math.max(prev - 1, 1))}
+              >
+                Previous
+              </Button>
+
+              <div className="flex gap-1">
+                {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
+                  let pageNum;
+                  if (totalPages <= 7) {
+                    pageNum = i + 1;
+                  } else if (currentPage <= 4) {
+                    pageNum = i + 1;
+                  } else if (currentPage >= totalPages - 3) {
+                    pageNum = totalPages - 6 + i;
+                  } else {
+                    pageNum = currentPage - 3 + i;
+                  }
+
+                  const isCurrent = currentPage === pageNum;
+
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      onClick={() => setCurrentPage(pageNum)}
+                      aria-label={`Go to page ${pageNum}`}
+                      aria-current={isCurrent ? "page" : undefined}
+                      className={cn(
+                        "inline-flex h-9 min-w-9 items-center justify-center rounded-field px-2 text-label transition-colors",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft",
+                        "focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1",
+                        isCurrent
+                          ? "bg-accent font-semibold text-white shadow-panel"
+                          : "text-ink-muted hover:bg-white/5 hover:text-ink"
+                      )}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                data-testid="page-next"
+                disabled={currentPage === totalPages}
+                onClick={() => setCurrentPage((prev) => Math.min(prev + 1, totalPages))}
+              >
+                Next
+              </Button>
+            </div>
           </div>
-        )}
-      </div>
+        </Panel>
+      )}
     </div>
   );
 };

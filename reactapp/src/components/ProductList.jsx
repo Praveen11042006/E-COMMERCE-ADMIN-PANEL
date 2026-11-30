@@ -1,38 +1,98 @@
-import React, { useCallback, useEffect, useState, useMemo } from 'react';
-import { Search, Filter, X, Edit3, Trash2, Save, XCircle, Package, TrendingUp, AlertCircle, CheckCircle } from 'lucide-react';
-import { fetchProductsPaged, fetchProductStats, deleteProduct, updateProduct } from '../utils/api';
+import React, { useCallback, useEffect, useState, useMemo } from "react";
+import {
+  Search,
+  Filter,
+  X,
+  Edit3,
+  Trash2,
+  Save,
+  XCircle,
+  Package,
+  TrendingUp,
+  AlertCircle,
+  CheckCircle,
+} from "lucide-react";
+import {
+  fetchProductsPaged,
+  fetchProductStats,
+  deleteProduct,
+  updateProduct,
+} from "../utils/api";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  IconButton,
+  Input,
+  Panel,
+  SectionHeader,
+  Spinner,
+  StatusPill,
+} from "../design/primitives";
+import { formatCurrency } from "../design/lib/format";
+import { cn } from "../design/lib/cn";
 
 const PAGE_SIZE = 20;
 const SORT_MAP = {
-  'name-asc': 'name,asc',
-  'name-desc': 'name,desc',
-  'price-asc': 'price,asc',
-  'price-desc': 'price,desc',
-  'stock-asc': 'stockQuantity,asc',
-  'stock-desc': 'stockQuantity,desc',
+  "name-asc": "name,asc",
+  "name-desc": "name,desc",
+  "price-asc": "price,asc",
+  "price-desc": "price,desc",
+  "stock-asc": "stockQuantity,asc",
+  "stock-desc": "stockQuantity,desc",
+};
+
+const EMPTY_EDIT = {
+  name: "",
+  description: "",
+  price: "",
+  category: "",
+  stockQuantity: "",
+  imageUrl: "",
+};
+
+/* KPI tiles: whole-table statistics, independent of the current page. */
+const STAT_TILES = [
+  { key: "totalProducts", label: "Total", icon: Package, tone: "accent" },
+  { key: "inStock", label: "In Stock", icon: CheckCircle, tone: "success" },
+  { key: "outOfStock", label: "Out of Stock", icon: AlertCircle, tone: "danger" },
+  { key: "lowStock", label: "Low Stock", icon: TrendingUp, tone: "warning" },
+];
+
+const TILE_TONES = {
+  accent: "bg-accent/15 text-accent-soft",
+  success: "bg-state-success/15 text-state-success",
+  danger: "bg-state-danger/15 text-state-danger",
+  warning: "bg-state-warning/15 text-state-warning",
 };
 
 const ProductList = () => {
   const [pageProducts, setPageProducts] = useState([]);
-  const [meta, setMeta] = useState({ page: 0, totalPages: 0, totalElements: 0, first: true, last: true });
-  const [stats, setStats] = useState({ totalProducts: 0, inStock: 0, outOfStock: 0, lowStock: 0, totalValue: 0 });
+  const [meta, setMeta] = useState({
+    page: 0,
+    totalPages: 0,
+    totalElements: 0,
+    first: true,
+    last: true,
+  });
+  const [stats, setStats] = useState({
+    totalProducts: 0,
+    inStock: 0,
+    outOfStock: 0,
+    lowStock: 0,
+    totalValue: 0,
+  });
   const [page, setPage] = useState(0);
   const [editingId, setEditingId] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [alert, setAlert] = useState({ show: false, message: '', type: '' });
-  const [editData, setEditData] = useState({
-    name: '',
-    description: '',
-    price: '',
-    category: '',
-    stockQuantity: '',
-    imageUrl: ''
-  });
+  const [alert, setAlert] = useState({ show: false, message: "", type: "" });
+  const [editData, setEditData] = useState(EMPTY_EDIT);
 
   // Same filter states as CreateOrder
-  const [searchTerm, setSearchTerm] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const [sortBy, setSortBy] = useState('name-asc');
+  const [searchTerm, setSearchTerm] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [sortBy, setSortBy] = useState("name-asc");
   const [showFilters, setShowFilters] = useState(false);
 
   // Filters, sorting and paging are applied by the server (Phase 13B completion).
@@ -42,7 +102,7 @@ const ProductList = () => {
       const res = await fetchProductsPaged({
         page,
         size: PAGE_SIZE,
-        sort: SORT_MAP[sortBy] || 'name,asc',
+        sort: SORT_MAP[sortBy] || "name,asc",
         search: searchTerm.trim() || undefined,
         category: categoryFilter.trim() || undefined,
       });
@@ -62,8 +122,8 @@ const ProductList = () => {
         last: data.last ?? true,
       });
     } catch (error) {
-      console.error('Error loading products:', error);
-      showMessage('❌ Failed to load products', 'error');
+      console.error("Error loading products:", error);
+      showMessage("❌ Failed to load products", "error");
       setPageProducts([]);
     } finally {
       setLoading(false);
@@ -82,7 +142,7 @@ const ProductList = () => {
         totalValue: data.totalValue ?? 0,
       });
     } catch (error) {
-      console.error('Error loading product stats:', error);
+      console.error("Error loading product stats:", error);
     }
   }, []);
 
@@ -103,41 +163,32 @@ const ProductList = () => {
 
   // Category suggestions come from the loaded page only (the catalogue is paged).
   const categories = useMemo(() => {
-    return [...new Set(pageProducts.map(p => p.category))];
+    return [...new Set(pageProducts.map((p) => p.category))];
   }, [pageProducts]);
 
   const showMessage = (text, type) => {
     setAlert({ show: true, message: text, type });
     setTimeout(() => {
-      setAlert({ show: false, message: '', type: '' });
+      setAlert({ show: false, message: "", type: "" });
     }, 3000);
   };
 
   const clearFilters = () => {
-    setSearchTerm('');
-    setCategoryFilter('');
-    setSortBy('name-asc');
-  };
-
-  const formatCurrency = (amount) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0
-    }).format(amount);
+    setSearchTerm("");
+    setCategoryFilter("");
+    setSortBy("name-asc");
   };
 
   const handleDelete = async (id) => {
-    const product = pageProducts.find(p => p.id === id);
+    const product = pageProducts.find((p) => p.id === id);
     if (window.confirm(`Are you sure you want to delete "${product?.name}"?`)) {
       try {
         await deleteProduct(id);
-        showMessage(`✅ ${product?.name} deleted successfully`, 'success');
+        showMessage(`✅ ${product?.name} deleted successfully`, "success");
         await Promise.all([loadProducts(), loadStats()]);
       } catch (error) {
-        console.error('Error deleting product:', error);
-        showMessage('❌ Failed to delete product', 'error');
+        console.error("Error deleting product:", error);
+        showMessage("❌ Failed to delete product", "error");
       }
     }
   };
@@ -150,35 +201,28 @@ const ProductList = () => {
       price: product.price,
       category: product.category,
       stockQuantity: product.stockQuantity,
-      imageUrl: product.imageUrl || ''
+      imageUrl: product.imageUrl || "",
     });
   };
 
   const cancelEdit = () => {
     setEditingId(null);
-    setEditData({
-      name: '',
-      description: '',
-      price: '',
-      category: '',
-      stockQuantity: '',
-      imageUrl: ''
-    });
+    setEditData(EMPTY_EDIT);
   };
 
   const handleUpdate = async () => {
     if (!editData.name.trim() || !editData.description.trim() || !editData.category.trim()) {
-      showMessage('❌ Please fill in all required fields', 'error');
+      showMessage("❌ Please fill in all required fields", "error");
       return;
     }
 
     if (editData.price <= 0) {
-      showMessage('❌ Price must be greater than 0', 'error');
+      showMessage("❌ Price must be greater than 0", "error");
       return;
     }
 
     if (editData.stockQuantity < 0) {
-      showMessage('❌ Stock quantity cannot be negative', 'error');
+      showMessage("❌ Stock quantity cannot be negative", "error");
       return;
     }
 
@@ -186,28 +230,36 @@ const ProductList = () => {
       const updatedData = {
         ...editData,
         price: parseFloat(editData.price),
-        stockQuantity: parseInt(editData.stockQuantity)
+        stockQuantity: parseInt(editData.stockQuantity),
       };
-      
+
       await updateProduct(editingId, updatedData);
-      const product = pageProducts.find(p => p.id === editingId);
-      showMessage(`✅ ${product?.name} updated successfully`, 'success');
+      const product = pageProducts.find((p) => p.id === editingId);
+      showMessage(`✅ ${product?.name} updated successfully`, "success");
       setEditingId(null);
       await Promise.all([loadProducts(), loadStats()]);
     } catch (error) {
-      console.error('Error updating product:', error);
-      showMessage('❌ Failed to update product', 'error');
+      console.error("Error updating product:", error);
+      showMessage("❌ Failed to update product", "error");
     }
   };
 
-  const hasActiveFilters = searchTerm || categoryFilter || sortBy !== 'name-asc';
+  const hasActiveFilters = searchTerm || categoryFilter || sortBy !== "name-asc";
+
+  const inlineField =
+    "w-full rounded-field border border-white/10 bg-surface-inset/80 px-2.5 py-1.5 " +
+    "text-label text-ink placeholder:text-ink-subtle focus:border-accent-soft " +
+    "focus:outline-none focus:ring-2 focus:ring-accent-soft/30";
+
+  const thClass =
+    "whitespace-nowrap px-4 py-3 text-left text-caption font-semibold uppercase tracking-wide text-ink-subtle";
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-96">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-          <p className="mt-4 text-gray-600">Loading products...</p>
+      <div className="flex min-h-[24rem] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Spinner size="lg" label="" />
+          <p className="text-label text-ink-muted">Loading products...</p>
         </div>
       </div>
     );
@@ -217,400 +269,453 @@ const ProductList = () => {
     <div className="space-y-6">
       {/* Alert System */}
       {alert.show && (
-        <div className="fixed top-4 right-4 z-50 max-w-md">
-          <div className={`flex items-center gap-3 p-4 rounded-lg shadow-lg border ${
-            alert.type === 'success' 
-              ? 'bg-green-50 border-green-200 text-green-800' 
-              : 'bg-red-50 border-red-200 text-red-800'
-          }`}>
-            <div className="flex-shrink-0">
-              {alert.type === 'success' ? <CheckCircle size={20} /> : <AlertCircle size={20} />}
-            </div>
-            <span className="text-sm font-medium flex-1">{alert.message}</span>
-            <button 
-              className="flex-shrink-0 text-gray-400 hover:text-gray-600"
-              onClick={() => setAlert({ show: false, message: '', type: '' })}
+        <div className="fixed right-4 top-24 z-toast w-[min(24rem,calc(100vw-2rem))]">
+          <div
+            role="status"
+            className={cn(
+              "flex items-center gap-3 rounded-card border px-4 py-3 shadow-lift backdrop-blur-glass",
+              alert.type === "success"
+                ? "border-state-success/30 bg-state-success/10 text-state-success"
+                : "border-state-danger/30 bg-state-danger/10 text-state-danger"
+            )}
+          >
+            <span className="shrink-0" aria-hidden="true">
+              {alert.type === "success" ? (
+                <CheckCircle size={18} />
+              ) : (
+                <AlertCircle size={18} />
+              )}
+            </span>
+            <span className="flex-1 text-label font-medium">{alert.message}</span>
+            <IconButton
+              label="Dismiss notification"
+              size="sm"
+              onClick={() => setAlert({ show: false, message: "", type: "" })}
             >
-              <X size={16} />
-            </button>
+              <X />
+            </IconButton>
           </div>
         </div>
       )}
 
       {/* Header with Statistics */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div>
-            <div className="flex items-center gap-3 mb-2">
-              <Package className="text-blue-600" size={24} />
-              <h1 className="text-2xl font-bold text-gray-900">Product Inventory</h1>
+      <SectionHeader
+        level={1}
+        eyebrow="Inventory"
+        title="Product Inventory"
+        description="Manage your product catalog with ease."
+      />
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {STAT_TILES.map(({ key, label, icon, tone }) => {
+          const TileIcon = icon;
+
+          return (
+          <Card key={key} padding="sm" className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className={cn(
+                "flex h-9 w-9 shrink-0 items-center justify-center rounded-field",
+                TILE_TONES[tone]
+              )}
+            >
+              <TileIcon className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-caption font-medium text-ink-subtle">{label}</p>
+              <p className="text-metric font-semibold leading-tight text-ink">
+                {stats[key]}
+              </p>
             </div>
-            <p className="text-gray-600">Manage your product catalog with ease</p>
+          </Card>
+          );
+        })}
+
+        <Card padding="sm" className="col-span-2 flex items-center gap-3 sm:col-span-1">
+          <span
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-field bg-accent-secondary/15 text-accent-secondary"
+          >
+            <TrendingUp className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-caption font-medium text-ink-subtle">Total Value</p>
+            <p className="truncate text-h3 font-semibold leading-tight text-ink">
+              {formatCurrency(stats.totalValue)}
+            </p>
           </div>
-          
-          {/* Statistics Grid */}
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex items-center gap-2">
-              <Package className="text-blue-600" size={16} />
-              <div>
-                <div className="text-xs text-blue-600 font-medium">Total</div>
-                <div className="text-lg font-bold text-blue-900">{stats.totalProducts}</div>
-              </div>
-            </div>
-            <div className="bg-green-50 border border-green-200 rounded-lg p-3 flex items-center gap-2">
-              <CheckCircle className="text-green-600" size={16} />
-              <div>
-                <div className="text-xs text-green-600 font-medium">In Stock</div>
-                <div className="text-lg font-bold text-green-900">{stats.inStock}</div>
-              </div>
-            </div>
-            <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-center gap-2">
-              <AlertCircle className="text-red-600" size={16} />
-              <div>
-                <div className="text-xs text-red-600 font-medium">Out of Stock</div>
-                <div className="text-lg font-bold text-red-900">{stats.outOfStock}</div>
-              </div>
-            </div>
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex items-center gap-2">
-              <TrendingUp className="text-yellow-600" size={16} />
-              <div>
-                <div className="text-xs text-yellow-600 font-medium">Low Stock</div>
-                <div className="text-lg font-bold text-yellow-900">{stats.lowStock}</div>
-              </div>
-            </div>
-            <div className="bg-purple-50 border border-purple-200 rounded-lg p-3 flex items-center gap-2">
-              <TrendingUp className="text-purple-600" size={16} />
-              <div>
-                <div className="text-xs text-purple-600 font-medium">Total Value</div>
-                <div className="text-lg font-bold text-purple-900">{formatCurrency(stats.totalValue)}</div>
-              </div>
-            </div>
-          </div>
-        </div>
+        </Card>
       </div>
 
       {/* Filters Section */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex items-center justify-between mb-4">
-          <button 
-            className="flex items-center gap-2 text-gray-700 hover:text-blue-600 font-medium"
+      <Panel padded={false} bodyClassName="p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+          <button
+            type="button"
             onClick={() => setShowFilters(!showFilters)}
+            aria-expanded={showFilters}
+            className="inline-flex items-center gap-2 rounded-field px-1 py-1 text-body font-medium text-ink transition-colors hover:text-accent-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1"
           >
-            <Filter size={20} />
-            <span>Filters & Search</span>
-            <span className="text-sm">{showFilters ? '▲' : '▼'}</span>
-            {hasActiveFilters && <div className="w-2 h-2 bg-red-500 rounded-full"></div>}
+            <Filter className="h-4 w-4" aria-hidden="true" />
+            <span>Filters &amp; Search</span>
+            <span aria-hidden="true" className="text-caption text-ink-subtle">
+              {showFilters ? "▲" : "▼"}
+            </span>
+            {hasActiveFilters && (
+              <span
+                aria-label="Filters active"
+                className="h-2 w-2 rounded-full bg-state-danger"
+              />
+            )}
           </button>
-          
-          <div className="text-sm text-gray-600">
-            Showing {meta.totalElements === 0 ? 0 : meta.page * PAGE_SIZE + 1}–{meta.page * PAGE_SIZE + pageProducts.length} of {meta.totalElements} products
+
+          <div className="text-label text-ink-muted">
+            Showing {meta.totalElements === 0 ? 0 : meta.page * PAGE_SIZE + 1}–
+            {meta.page * PAGE_SIZE + pageProducts.length} of {meta.totalElements} products
           </div>
         </div>
-        
+
         {showFilters && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
-              <input
-                type="text"
-                placeholder="Search products..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-10 pr-10 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              />
-              {searchTerm && (
-                <button 
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-red-500"
-                  onClick={() => setSearchTerm('')}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            
-            <div className="relative">
-              <input
-                type="text"
-                placeholder="Filter by category..."
-                value={categoryFilter}
-                onChange={e => setCategoryFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                list="categories-list"
-              />
-              <datalist id="categories-list">
-                {categories.map(category => (
-                  <option key={category} value={category} />
-                ))}
-              </datalist>
-              {categoryFilter && (
-                <button 
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-red-500"
-                  onClick={() => setCategoryFilter('')}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            
-            <select 
-              value={sortBy} 
-              onChange={e => setSortBy(e.target.value)}
-              className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="name-asc">Name (A-Z)</option>
-              <option value="name-desc">Name (Z-A)</option>
-              <option value="price-asc">Price (Low-High)</option>
-              <option value="price-desc">Price (High-Low)</option>
-              <option value="stock-asc">Stock (Low-High)</option>
-              <option value="stock-desc">Stock (High-Low)</option>
-            </select>
-            
-            {hasActiveFilters && (
-              <button 
-                type="button" 
-                onClick={clearFilters} 
-                className="flex items-center justify-center gap-2 px-4 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
+          <div className="grid grid-cols-1 gap-3 border-t border-white/[0.06] px-5 py-4 md:grid-cols-2 lg:grid-cols-4">
+            <Input
+              label="Search"
+              type="text"
+              placeholder="Search products..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              leadingIcon={<Search className="h-4 w-4" />}
+              trailingSlot={
+                searchTerm ? (
+                  <IconButton
+                    label="Clear search"
+                    size="sm"
+                    onClick={() => setSearchTerm("")}
+                  >
+                    <X />
+                  </IconButton>
+                ) : null
+              }
+            />
+
+            <Input
+              label="Category"
+              type="text"
+              placeholder="Filter by category..."
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              list="categories-list"
+              trailingSlot={
+                categoryFilter ? (
+                  <IconButton
+                    label="Clear category filter"
+                    size="sm"
+                    onClick={() => setCategoryFilter("")}
+                  >
+                    <X />
+                  </IconButton>
+                ) : null
+              }
+            />
+            <datalist id="categories-list">
+              {categories.map((category) => (
+                <option key={category} value={category} />
+              ))}
+            </datalist>
+
+            <label className="block">
+              <span className="mb-1.5 block text-label font-medium text-ink-muted">
+                Sort by
+              </span>
+              <select
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="w-full rounded-field border border-white/10 bg-surface-inset/80 px-3 py-2.5 text-body text-ink focus:border-accent-soft focus:outline-none focus:ring-2 focus:ring-accent-soft/30"
               >
-                <X size={16} />
-                Clear Filters
-              </button>
+                <option value="name-asc">Name (A-Z)</option>
+                <option value="name-desc">Name (Z-A)</option>
+                <option value="price-asc">Price (Low-High)</option>
+                <option value="price-desc">Price (High-Low)</option>
+                <option value="stock-asc">Stock (Low-High)</option>
+                <option value="stock-desc">Stock (High-Low)</option>
+              </select>
+            </label>
+
+            {hasActiveFilters && (
+              <div className="flex items-end">
+                <Button variant="secondary" onClick={clearFilters} className="w-full">
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  Clear Filters
+                </Button>
+              </div>
             )}
           </div>
         )}
-      </div>
+      </Panel>
 
       {/* Products Table */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">Products ({meta.totalElements})</h2>
-        </div>
-
+      <Panel
+        padded={false}
+        bodyClassName="p-0"
+        title={`Products (${meta.totalElements})`}
+        description={
+          meta.totalElements > 0
+            ? `Page ${Math.min(meta.page + 1, Math.max(meta.totalPages, 1))} of ${Math.max(
+                meta.totalPages,
+                1
+              )}`
+            : undefined
+        }
+      >
         {pageProducts.length === 0 ? (
-          <div className="text-center py-16">
-            <Package className="mx-auto text-gray-400 mb-4" size={48} />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No products found</h3>
-            <p className="text-gray-600 mb-4">
-              {hasActiveFilters 
-                ? "Try adjusting your search or filters" 
-                : "Start by adding your first product"
+          <div className="px-5 py-4">
+            <EmptyState
+              icon={Package}
+              title="No products found"
+              description={
+                hasActiveFilters
+                  ? "Try adjusting your search or filters"
+                  : "Start by adding your first product"
               }
-            </p>
-            {hasActiveFilters && (
-              <button 
-                onClick={clearFilters} 
-                className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-              >
-                Clear Filters
-              </button>
-            )}
+              action={
+                hasActiveFilters ? (
+                  <Button onClick={clearFilters}>
+                    <X className="h-4 w-4" aria-hidden="true" />
+                    Clear Filters
+                  </Button>
+                ) : null
+              }
+            />
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Product</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Description</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Stock</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Image</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+            <table className="w-full min-w-[56rem] border-collapse">
+              <thead>
+                <tr className="border-y border-white/[0.06] bg-surface-inset/60">
+                  <th scope="col" className={thClass}>Product</th>
+                  <th scope="col" className={thClass}>Description</th>
+                  <th scope="col" className={thClass}>Price</th>
+                  <th scope="col" className={thClass}>Category</th>
+                  <th scope="col" className={thClass}>Stock</th>
+                  <th scope="col" className={thClass}>Image</th>
+                  <th scope="col" className={cn(thClass, "text-right")}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {pageProducts.map(product => (
-                  <tr 
-                    key={product.id} 
-                    className={`hover:bg-gray-50 transition-colors ${editingId === product.id ? 'bg-blue-50' : ''}`}
-                  >
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editingId === product.id ? (
-                        <input 
-                          value={editData.name} 
-                          onChange={e => setEditData({ ...editData, name: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
-                          placeholder="Product name"
-                          required
-                        />
-                      ) : (
-                        <div className="text-sm font-medium text-gray-900">{product.name}</div>
+              <tbody className="divide-y divide-white/[0.05]">
+                {pageProducts.map((product) => {
+                  const isEditing = editingId === product.id;
+
+                  return (
+                    <tr
+                      key={product.id}
+                      className={cn(
+                        "transition-colors",
+                        isEditing ? "bg-accent/[0.08]" : "hover:bg-white/[0.03]"
                       )}
-                    </td>
-                    
-                    <td className="px-6 py-4">
-                      {editingId === product.id ? (
-                        <textarea 
-                          value={editData.description} 
-                          onChange={e => setEditData({ ...editData, description: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none" 
-                          rows="2"
-                          placeholder="Product description"
-                          required
-                        />
-                      ) : (
-                        <div className="text-sm text-gray-900 max-w-xs truncate">{product.description}</div>
-                      )}
-                    </td>
-                    
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editingId === product.id ? (
-                        <input 
-                          type="number" 
-                          value={editData.price} 
-                          onChange={e => setEditData({ ...editData, price: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
-                          min="0"
-                          step="0.01"
-                          placeholder="0.00"
-                          required
-                        />
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                          {formatCurrency(product.price)}
-                        </span>
-                      )}
-                    </td>
-                    
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editingId === product.id ? (
-                        <input 
-                          value={editData.category} 
-                          onChange={e => setEditData({ ...editData, category: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                          placeholder="Category"
-                          list="edit-categories-list"
-                          required
-                        />
-                      ) : (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                          {product.category}
-                        </span>
-                      )}
-                    </td>
-                    
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editingId === product.id ? (
-                        <input 
-                          type="number" 
-                          value={editData.stockQuantity} 
-                          onChange={e => setEditData({ ...editData, stockQuantity: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                          min="0"
-                          placeholder="0"
-                          required
-                        />
-                      ) : (
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          product.stockQuantity === 0 ? 'bg-red-100 text-red-800' : 
-                          product.stockQuantity <= 10 ? 'bg-yellow-100 text-yellow-800' : 'bg-green-100 text-green-800'
-                        }`}>
-                          {product.stockQuantity === 0 ? 'Out of Stock' : product.stockQuantity}
-                        </span>
-                      )}
-                    </td>
-                    
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {editingId === product.id ? (
-                        <input 
-                          value={editData.imageUrl} 
-                          onChange={e => setEditData({ ...editData, imageUrl: e.target.value })} 
-                          className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500" 
-                          placeholder="Image URL (optional)"
-                        />
-                      ) : (
-                        <div className="flex items-center">
-                          {product.imageUrl ? (
-                            <img 
-                              src={product.imageUrl} 
-                              alt={product.name} 
-                              className="h-10 w-10 rounded-lg object-cover border border-gray-200"
-                              onError={(e) => {
-                                e.target.style.display = 'none';
-                                e.target.nextSibling.style.display = 'flex';
-                              }}
-                            />
-                          ) : null}
-                          <div className={`h-10 w-10 bg-gray-100 rounded-lg border border-gray-200 flex items-center justify-center text-gray-400 ${product.imageUrl ? 'hidden' : ''}`}>
-                            <Package size={16} />
+                    >
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <input
+                            value={editData.name}
+                            onChange={(e) => setEditData({ ...editData, name: e.target.value })}
+                            className={inlineField}
+                            placeholder="Product name"
+                            aria-label="Product name"
+                            required
+                          />
+                        ) : (
+                          <div className="text-label font-semibold text-ink">{product.name}</div>
+                        )}
+                      </td>
+
+                      <td className="px-4 py-3">
+                        {isEditing ? (
+                          <textarea
+                            value={editData.description}
+                            onChange={(e) =>
+                              setEditData({ ...editData, description: e.target.value })
+                            }
+                            className={cn(inlineField, "resize-none")}
+                            rows="2"
+                            placeholder="Product description"
+                            aria-label="Product description"
+                            required
+                          />
+                        ) : (
+                          <div className="max-w-[16rem] truncate text-label text-ink-muted">
+                            {product.description}
                           </div>
-                        </div>
-                      )}
-                    </td>
-                    
-                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                      {editingId === product.id ? (
-                        <div className="flex gap-2">
-                          <button 
-                            onClick={handleUpdate} 
-                            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-white bg-green-600 border border-transparent rounded-lg hover:bg-green-700 transition-colors"
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            value={editData.price}
+                            onChange={(e) => setEditData({ ...editData, price: e.target.value })}
+                            className={inlineField}
+                            min="0"
+                            step="0.01"
+                            placeholder="0.00"
+                            aria-label="Product price"
+                            required
+                          />
+                        ) : (
+                          <Badge tone="success" variant="outline" size="md">
+                            {formatCurrency(product.price)}
+                          </Badge>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <input
+                            value={editData.category}
+                            onChange={(e) => setEditData({ ...editData, category: e.target.value })}
+                            className={inlineField}
+                            placeholder="Category"
+                            aria-label="Product category"
+                            list="edit-categories-list"
+                            required
+                          />
+                        ) : (
+                          <Badge tone="accent" variant="outline" size="md">
+                            {product.category}
+                          </Badge>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            value={editData.stockQuantity}
+                            onChange={(e) =>
+                              setEditData({ ...editData, stockQuantity: e.target.value })
+                            }
+                            className={inlineField}
+                            min="0"
+                            placeholder="0"
+                            aria-label="Stock quantity"
+                            required
+                          />
+                        ) : product.stockQuantity === 0 ? (
+                          <StatusPill kind="stock" status="Critical" label="Out of Stock" />
+                        ) : (
+                          <Badge
+                            tone={product.stockQuantity <= 10 ? "warning" : "success"}
+                            size="md"
                           >
-                            <Save size={14} />
-                            Save
-                          </button>
-                          <button 
-                            onClick={cancelEdit} 
-                            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
-                          >
-                            <XCircle size={14} />
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
-                        <div className="flex gap-2">
-                          <button 
-                            onClick={() => startEdit(product)} 
-                            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-indigo-600 bg-indigo-50 border border-indigo-200 rounded-lg hover:bg-indigo-100 transition-colors"
-                          >
-                            <Edit3 size={14} />
-                            Edit
-                          </button>
-                          <button 
-                            onClick={() => handleDelete(product.id)} 
-                            className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
-                          >
-                            <Trash2 size={14} />
-                            Delete
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                            {product.stockQuantity}
+                          </Badge>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <input
+                            value={editData.imageUrl}
+                            onChange={(e) => setEditData({ ...editData, imageUrl: e.target.value })}
+                            className={inlineField}
+                            placeholder="Image URL (optional)"
+                            aria-label="Image URL"
+                          />
+                        ) : (
+                          <div className="flex items-center">
+                            {product.imageUrl ? (
+                              <img
+                                src={product.imageUrl}
+                                alt={product.name}
+                                className="h-10 w-10 rounded-field border border-white/10 object-cover"
+                                onError={(e) => {
+                                  e.target.style.display = "none";
+                                  e.target.nextSibling.style.display = "flex";
+                                }}
+                              />
+                            ) : null}
+                            <div
+                              className={cn(
+                                "h-10 w-10 items-center justify-center rounded-field border border-white/10 bg-surface-inset text-ink-subtle",
+                                product.imageUrl ? "hidden" : "flex"
+                              )}
+                            >
+                              <Package size={16} aria-hidden="true" />
+                            </div>
+                          </div>
+                        )}
+                      </td>
+
+                      <td className="whitespace-nowrap px-4 py-3">
+                        {isEditing ? (
+                          <div className="flex justify-end gap-2">
+                            <Button size="sm" variant="success" onClick={handleUpdate}>
+                              <Save size={14} aria-hidden="true" />
+                              Save
+                            </Button>
+                            <Button size="sm" variant="secondary" onClick={cancelEdit}>
+                              <XCircle size={14} aria-hidden="true" />
+                              Cancel
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => startEdit(product)}
+                            >
+                              <Edit3 size={14} aria-hidden="true" />
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => handleDelete(product.id)}
+                            >
+                              <Trash2 size={14} aria-hidden="true" />
+                              Delete
+                            </Button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </Panel>
 
       {/* Server-side pagination controls */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-        <p className="text-sm text-gray-600">
-          Page {Math.min(meta.page + 1, Math.max(meta.totalPages, 1))} of {Math.max(meta.totalPages, 1)}
+      <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+        <p className="text-label text-ink-muted">
+          Page {Math.min(meta.page + 1, Math.max(meta.totalPages, 1))} of{" "}
+          {Math.max(meta.totalPages, 1)}
         </p>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
+        <div className="flex items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={meta.first || loading}
-            className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             Previous
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={() => setPage((p) => p + 1)}
             disabled={meta.last || loading}
-            className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             Next
-          </button>
+          </Button>
         </div>
       </div>
 
       {/* Hidden datalist for edit mode categories */}
       <datalist id="edit-categories-list">
-        {categories.map(category => (
+        {categories.map((category) => (
           <option key={category} value={category} />
         ))}
       </datalist>

@@ -91,7 +91,7 @@ describe('Analytics', () => {
     await screen.findAllByText('Analytics Dashboard');
 
     await waitFor(() => {
-      const card = screen.getByText('Total Orders').closest('.bg-white');
+      const card = screen.getByText('Total Orders').closest('[data-kpi]');
       expect(card).not.toBeNull();
       expect(within(card).getByText('1')).toBeInTheDocument();
     });
@@ -104,6 +104,21 @@ describe('Analytics', () => {
     expect(fetchOrderMetrics).toHaveBeenCalledWith({});
     expect(fetchCategorySales).toHaveBeenCalledWith({});
     expect(fetchTimeSeries).toHaveBeenCalledWith({});
+  });
+
+  it('keeps a visible keyboard focus ring on the date-range select', async () => {
+    renderWithRouter(<Analytics />);
+    await screen.findAllByText('Analytics Dashboard');
+
+    const select = screen.getByRole('combobox');
+    // Accent ring from the design system replaces the removed native outline.
+    expect(select.className).toContain('focus-visible:ring-2');
+    expect(select.className).toContain('focus-visible:ring-accent-soft');
+    expect(select.className).toContain('focus-visible:ring-offset-2');
+    // Native select behaviour is untouched: still keyboard focusable.
+    expect(select).not.toHaveAttribute('tabindex');
+    select.focus();
+    expect(select).toHaveFocus();
   });
 
   it('re-requests every filter-dependent endpoint with a date window', async () => {
@@ -144,14 +159,14 @@ describe('Analytics', () => {
     await user.selectOptions(screen.getByRole('combobox'), 'month');
 
     await waitFor(() => {
-      const card = screen.getByText('Total Orders').closest('.bg-white');
+      const card = screen.getByText('Total Orders').closest('[data-kpi]');
       expect(within(card).getByText('7')).toBeInTheDocument();
     });
 
     // The older request finally answers with stale data — it must be ignored.
     resolveWeek({ data: { ...sampleMetrics, orders: 1 } });
     await new Promise((r) => setTimeout(r, 20));
-    const card = screen.getByText('Total Orders').closest('.bg-white');
+    const card = screen.getByText('Total Orders').closest('[data-kpi]');
     expect(within(card).getByText('7')).toBeInTheDocument();
   });
 });

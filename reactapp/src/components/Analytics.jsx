@@ -1,16 +1,38 @@
-
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, AreaChart, Area
 } from 'recharts';
-import { 
+import {
   DollarSign, Package, ShoppingCart, Users, RefreshCw, AlertCircle,
   Calendar, TrendingUp, Activity, GitBranch
 } from 'lucide-react';
 import { fetchCategorySales, fetchInventory, fetchOrderMetrics, fetchTimeSeries } from '../utils/api';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Panel,
+  SectionHeader,
+  Spinner,
+  StatusPill,
+} from '../design/primitives';
+import { formatINR } from '../design/lib/format';
+import { cn } from '../design/lib/cn';
 
-const CHART_COLORS = ['#2563eb', '#16a34a', '#dc2626', '#ca8a04', '#9333ea', '#0891b2', '#ec4899', '#f59e0b'];
+const CHART_COLORS = ['#4f46e5', '#34d399', '#f87171', '#fbbf24', '#818cf8', '#22d3ee', '#ec4899', '#60a5fa'];
+
+// Recharts text and grid colours, tuned for the dark canvas.
+const AXIS_TICK = { fill: '#93a1b5', fontSize: 12 };
+const TOOLTIP_STYLE = {
+  backgroundColor: '#111827',
+  border: '1px solid rgba(255,255,255,0.1)',
+  borderRadius: '12px',
+  color: '#e8ecf4',
+};
+const GRID_STROKE = 'rgba(255,255,255,0.06)';
 
 // Helper function to calculate days between dates
 const getDaysBetweenDates = (dateFilter) => {
@@ -24,9 +46,9 @@ const getDaysBetweenDates = (dateFilter) => {
   }
 };
 
-// Helper function to get activity color for heatmap
+// Helper function to get activity color for heatmap (dark-canvas ramp).
 const getActivityColor = (level) => {
-  const colors = ['#f3f4f6', '#c6f6d5', '#68d391', '#38a169', '#2f855a'];
+  const colors = ['rgba(255,255,255,0.05)', '#1e3a5f', '#1d6f5a', '#15803d', '#22c55e'];
   return colors[Math.min(level, 4)] || colors[0];
 };
 
@@ -181,12 +203,12 @@ export default function EnhancedAnalyticsDashboard() {
     const today = new Date();
     const oneYearAgo = new Date(Date.UTC(today.getUTCFullYear() - 1, today.getUTCMonth(), today.getUTCDate()));
     const activityMap = new Map();
-    
+
     for (let d = new Date(oneYearAgo); d <= today; d.setDate(d.getDate() + 1)) {
       const dateKey = d.toISOString().split('T')[0];
-      activityMap.set(dateKey, { 
-        date: dateKey, 
-        orders: 0, 
+      activityMap.set(dateKey, {
+        date: dateKey,
+        orders: 0,
         revenue: 0,
         customers: new Set(),
         level: 0,
@@ -194,11 +216,11 @@ export default function EnhancedAnalyticsDashboard() {
         formattedDate: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
       });
     }
-    
+
     timeSeries.forEach(order => {
       const orderDate = new Date(order.orderDate || order.created_at || order.date || order.createdAt);
       const dateKey = orderDate.toISOString().split('T')[0];
-      
+
       if (activityMap.has(dateKey)) {
         const dayData = activityMap.get(dateKey);
         dayData.orders += 1;
@@ -206,16 +228,16 @@ export default function EnhancedAnalyticsDashboard() {
         dayData.customers.add(order.customerEmail || order.customer_email || order.email);
       }
     });
-    
+
     const orderCounts = Array.from(activityMap.values()).map(d => d.orders);
     const maxOrders = Math.max(...orderCounts);
-    
+
     console.log('Max orders in a day:', maxOrders);
     console.log('Sample order counts:', orderCounts.slice(0, 10));
-    
+
     activityMap.forEach(dayData => {
       dayData.customers = dayData.customers.size;
-      
+
       if (maxOrders > 0) {
         if (dayData.orders === 0) {
           dayData.level = 0;
@@ -229,22 +251,22 @@ export default function EnhancedAnalyticsDashboard() {
           dayData.level = 4;
         }
       }
-      
+
       if (dayData.orders > 0) {
         console.log(`Date: ${dayData.date}, Orders: ${dayData.orders}, Level: ${dayData.level}`);
       }
     });
-    
+
     return Array.from(activityMap.values()).sort((a, b) => new Date(a.date) - new Date(b.date));
   }, [timeSeries]);
 
   // Revenue trend data based on date filter
   const revenueData = useMemo(() => {
     if (!timeSeries || timeSeries.length === 0) return [];
-    
+
     const now = new Date();
     let startDate, endDate, isHourly = false;
-    
+
     switch (dateFilter) {
       case 'today':
         startDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -277,7 +299,7 @@ export default function EnhancedAnalyticsDashboard() {
         }
         break;
       case 'all':
-        startDate = new Date(Math.min(...timeSeries.map(o => 
+        startDate = new Date(Math.min(...timeSeries.map(o =>
           new Date(o.orderDate || o.created_at || o.date || o.createdAt).getTime())));
         endDate = new Date();
         break;
@@ -287,7 +309,7 @@ export default function EnhancedAnalyticsDashboard() {
     }
 
     const dataMap = new Map();
-    
+
     if (isHourly) {
       // Hourly data for 'today'
       for (let h = 0; h < 24; h++) {
@@ -298,19 +320,19 @@ export default function EnhancedAnalyticsDashboard() {
           orders: 0
         });
       }
-      
+
       timeSeries.forEach(order => {
         const orderDate = new Date(order.orderDate || order.created_at || order.date || order.createdAt);
         const hour = orderDate.getUTCHours();
         const hourKey = `${hour}:00`;
-        
+
         if (dataMap.has(hourKey)) {
           const hourData = dataMap.get(hourKey);
           hourData.revenue += order.totalAmount || order.total || order.amount || 0;
           hourData.orders += 1;
         }
       });
-      
+
       return Array.from(dataMap.values());
     } else {
       // Daily data for other filters
@@ -323,18 +345,18 @@ export default function EnhancedAnalyticsDashboard() {
           formattedDate: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
         });
       }
-      
+
       timeSeries.forEach(order => {
         const orderDate = new Date(order.orderDate || order.created_at || order.date || order.createdAt);
         const dateKey = orderDate.toISOString().split('T')[0];
-        
+
         if (dataMap.has(dateKey)) {
           const dayData = dataMap.get(dateKey);
           dayData.revenue += order.totalAmount || order.total || order.amount || 0;
           dayData.orders += 1;
         }
       });
-      
+
       return Array.from(dataMap.values())
         .sort((a, b) => new Date(a.date) - new Date(b.date));
     }
@@ -402,13 +424,16 @@ export default function EnhancedAnalyticsDashboard() {
     };
   }, [metrics, categorySales, inventory, activityData]);
 
+  const thClass =
+    'whitespace-nowrap px-3 py-3 text-left text-caption font-semibold uppercase tracking-wide text-ink-subtle';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center">
-        <div className="text-center bg-white p-8 rounded-2xl shadow-xl">
-          <RefreshCw className="h-12 w-12 animate-spin text-blue-600 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-800 mb-2">Loading Analytics</h2>
-          <p className="text-gray-600">Fetching data from your database...</p>
+      <div className="flex min-h-[24rem] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Spinner size="lg" label="" />
+          <h2 className="text-h3 font-semibold text-ink">Loading Analytics</h2>
+          <p className="text-label text-ink-muted">Fetching data from your database...</p>
         </div>
       </div>
     );
@@ -416,582 +441,544 @@ export default function EnhancedAnalyticsDashboard() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-red-50 to-pink-100 flex items-center justify-center">
-        <div className="text-center bg-white p-8 rounded-2xl shadow-xl">
-          <AlertCircle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-          <h2 className="text-xl font-semibold text-gray-800 mb-2">Error Loading Data</h2>
-          <p className="text-gray-600 mb-6">{error}</p>
-          <button
-            onClick={refreshAll}
-            className="bg-red-600 text-white px-6 py-3 rounded-lg hover:bg-red-700 flex items-center gap-2 mx-auto transition-colors"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Try Again
-          </button>
-        </div>
-      </div>
+      <ErrorState
+        title="Error Loading Data"
+        message={error}
+        onRetry={refreshAll}
+        retryLabel="Try Again"
+        className="mx-auto mt-10 max-w-xl"
+      />
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-indigo-50">
-      <div className="max-w-7xl mx-auto p-6 space-y-8">
-        {/* Header with filters */}
-        <div className="bg-white rounded-2xl shadow-lg p-6">
-          <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-6">
-            <div>
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent mb-2">
-                Analytics Dashboard
-              </h1>
-              <p className="text-gray-600 text-lg">Real-time insights from your business data</p>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-3">
-              <div className="flex items-center gap-2 bg-gradient-to-r from-blue-500 to-indigo-500 p-3 rounded-xl shadow-lg text-white">
-                <Calendar className="h-5 w-5" />
-                <select
-                  value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
-                  className="bg-transparent border-none outline-none text-white"
-                >
-                  <option value="all" className="text-gray-800">All Time</option>
-                  <option value="today" className="text-gray-800">Today</option>
-                  <option value="week" className="text-gray-800">This Week</option>
-                  <option value="month" className="text-gray-800">This Month</option>
-                  <option value="3months" className="text-gray-800">Last 3 Months</option>
-                  <option value="year" className="text-gray-800">This Year</option>
-                  <option value="custom" className="text-gray-800">Custom Range</option>
-                </select>
-              </div>
-
-              {dateFilter === 'custom' && (
-                <div className="flex items-center gap-2 bg-white p-3 rounded-xl shadow-lg border">
-                  <input
-                    type="date"
-                    value={customDateRange.start}
-                    onChange={(e) => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))}
-                    className="border-none outline-none text-gray-700"
-                  />
-                  <span className="text-gray-400">to</span>
-                  <input
-                    type="date"
-                    value={customDateRange.end}
-                    onChange={(e) => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))}
-                    className="border-none outline-none text-gray-700"
-                  />
-                </div>
-              )}
-
-              <button
-                onClick={refreshAll}
-                className="bg-gradient-to-r from-emerald-500 to-teal-500 text-white px-6 py-3 rounded-xl hover:from-emerald-600 hover:to-teal-600 flex items-center gap-2 shadow-lg transition-all transform hover:scale-105"
+    <div className="space-y-6">
+      {/* Header with filters */}
+      <SectionHeader
+        level={1}
+        eyebrow="Intelligence"
+        title="Analytics Dashboard"
+        description="Real-time insights from your business data."
+        actions={
+          <>
+            <label className="flex items-center gap-2 rounded-field border border-white/10 bg-surface-2 px-3 py-2">
+              <Calendar className="h-4 w-4 text-ink-subtle" aria-hidden="true" />
+              <span className="sr-only">Date range</span>
+              <select
+                value={dateFilter}
+                onChange={(e) => setDateFilter(e.target.value)}
+                className="rounded-field bg-transparent text-label text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-2"
               >
-                <RefreshCw className="h-4 w-4" />
-                Refresh Data
-              </button>
+                <option value="all" className="text-ink">All Time</option>
+                <option value="today" className="text-ink">Today</option>
+                <option value="week" className="text-ink">This Week</option>
+                <option value="month" className="text-ink">This Month</option>
+                <option value="3months" className="text-ink">Last 3 Months</option>
+                <option value="year" className="text-ink">This Year</option>
+                <option value="custom" className="text-ink">Custom Range</option>
+              </select>
+            </label>
+
+            {dateFilter === 'custom' && (
+              <div className="flex flex-wrap items-center gap-2 rounded-field border border-white/10 bg-surface-2 px-3 py-2">
+                <input
+                  type="date"
+                  aria-label="Start date"
+                  value={customDateRange.start}
+                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, start: e.target.value }))}
+                  className="rounded-field border border-white/10 bg-surface-inset/80 px-2 py-1 text-label text-ink focus:border-accent-soft focus:outline-none"
+                />
+                <span className="text-caption text-ink-subtle">to</span>
+                <input
+                  type="date"
+                  aria-label="End date"
+                  value={customDateRange.end}
+                  onChange={(e) => setCustomDateRange(prev => ({ ...prev, end: e.target.value }))}
+                  className="rounded-field border border-white/10 bg-surface-inset/80 px-2 py-1 text-label text-ink focus:border-accent-soft focus:outline-none"
+                />
+              </div>
+            )}
+
+            <Button variant="secondary" size="sm" onClick={refreshAll}>
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              Refresh Data
+            </Button>
+          </>
+        }
+      />
+
+      {/* Stats Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        {[
+          { title: 'Total Revenue', value: formatINR(stats.totalRevenue), icon: DollarSign, tone: 'text-state-success bg-state-success/15', growth: stats.growthRate },
+          { title: 'Total Orders', value: stats.totalOrders.toLocaleString(), icon: ShoppingCart, tone: 'text-accent-soft bg-accent/15' },
+          { title: 'Products', value: stats.totalProducts.toString(), icon: Package, tone: 'text-state-info bg-state-info/15' },
+          { title: 'Customers', value: stats.totalCustomers.toString(), icon: Users, tone: 'text-state-warning bg-state-warning/15' },
+          { title: 'Avg Order', value: formatINR(stats.avgOrderValue), icon: DollarSign, tone: 'text-accent-soft bg-accent/15' },
+          { title: 'Activity', value: stats.totalActivity.toString(), icon: Activity, tone: 'text-accent-secondary bg-accent-secondary/15' }
+        ].map((stat, index) => (
+          <Card key={index} padding="md" data-kpi className="hover:shadow-lift">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <span
+                aria-hidden="true"
+                className={cn('grid h-10 w-10 place-items-center rounded-field', stat.tone)}
+              >
+                <stat.icon className="h-5 w-5" />
+              </span>
+              {/* Guarded with a boolean: a numeric 0 in `a && b` would render "0". */}
+              {Boolean(stat.growth) && (
+                <Badge tone={stat.growth > 0 ? 'success' : 'danger'}>
+                  <TrendingUp className="h-3 w-3" aria-hidden="true" />
+                  {stat.growth > 0 ? '+' : ''}{stat.growth.toFixed(1)}%
+                </Badge>
+              )}
             </div>
+            <p className="mb-1 text-caption text-ink-subtle">{stat.title}</p>
+            <p className="truncate text-h2 font-semibold text-ink">{stat.value}</p>
+            {dateFilter === 'today' && stat.title === 'Total Orders' && (
+              <p className="mt-1 text-caption text-accent-soft">Real-time updates</p>
+            )}
+          </Card>
+        ))}
+      </div>
+
+      {/* Activity Heatmap */}
+      <Panel
+        title={
+          <span className="flex items-center gap-2">
+            <GitBranch className="h-5 w-5 text-state-success" aria-hidden="true" />
+            Order Activity Heatmap
+          </span>
+        }
+        actions={
+          <div className="flex items-center gap-2 text-caption text-ink-subtle">
+            <span>Less</span>
+            <div className="flex gap-1">
+              {[0, 1, 2, 3, 4].map(level => (
+                <div
+                  key={level}
+                  aria-hidden="true"
+                  className="h-3 w-3 rounded-sm border border-white/10"
+                  style={{ backgroundColor: getActivityColor(level) }}
+                />
+              ))}
+            </div>
+            <span>More</span>
           </div>
-        </div>
-
-        {/* Stats Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
-          {[
-            { title: 'Total Revenue', value: `$${stats.totalRevenue.toLocaleString()}`, icon: DollarSign, color: 'from-emerald-400 to-emerald-600', growth: stats.growthRate },
-            { title: 'Total Orders', value: stats.totalOrders.toLocaleString(), icon: ShoppingCart, color: 'from-blue-400 to-blue-600' },
-            { title: 'Products', value: stats.totalProducts.toString(), icon: Package, color: 'from-purple-400 to-purple-600' },
-            { title: 'Customers', value: stats.totalCustomers.toString(), icon: Users, color: 'from-orange-400 to-orange-600' },
-            { title: 'Avg Order', value: `$${stats.avgOrderValue.toFixed(0)}`, icon: DollarSign, color: 'from-indigo-400 to-indigo-600' },
-            { title: 'Activity', value: stats.totalActivity.toString(), icon: Activity, color: 'from-teal-400 to-teal-600' }
-          ].map((stat, index) => (
-            <div key={index} className="bg-white rounded-2xl shadow-lg p-6 hover:shadow-xl transition-shadow">
-              <div className="flex items-center justify-between mb-4">
-                <div className={`p-3 rounded-xl bg-gradient-to-r ${stat.color} shadow-lg`}>
-                  <stat.icon className="h-6 w-6 text-white" />
-                </div>
-                {stat.growth && stat.growth !== 0 && (
-                  <div className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${
-                    stat.growth > 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'
-                  }`}>
-                    <TrendingUp className="h-3 w-3" />
-                    {stat.growth > 0 ? '+' : ''}{stat.growth.toFixed(1)}%
-                  </div>
-                )}
-              </div>
-              <div>
-                <p className="text-sm text-gray-600 mb-1">{stat.title}</p>
-                <p className="text-2xl font-bold text-gray-800">{stat.value}</p>
-                {dateFilter === 'today' && stat.title === 'Total Orders' && (
-                  <p className="text-xs text-blue-500 mt-1">Real-time updates</p>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* Activity Heatmap */}
-        <div className="bg-white rounded-2xl shadow-lg p-6">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-2xl font-bold text-gray-800 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-green-400 to-emerald-500 rounded-xl">
-                <GitBranch className="h-6 w-6 text-white" />
-              </div>
-              Order Activity Heatmap
-            </h3>
-            <div className="flex items-center gap-2 text-sm text-gray-600">
-              <span>Less</span>
-              <div className="flex gap-1">
-                {[0, 1, 2, 3, 4].map(level => (
+        }
+      >
+        {activityData.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <div
+                className="grid gap-1"
+                style={{ gridTemplateColumns: 'repeat(53, minmax(12px, 1fr))', minWidth: '800px' }}
+              >
+                {activityData.map((day, index) => (
                   <div
-                    key={level}
-                    className="w-3 h-3 rounded-sm border border-gray-200"
-                    style={{ backgroundColor: getActivityColor(level) }}
-                  />
-                ))}
-              </div>
-              <span>More</span>
-            </div>
-          </div>
-          
-          {activityData.length > 0 ? (
-            <>
-              <div className="overflow-x-auto">
-                <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(53, minmax(12px, 1fr))`, minWidth: '800px' }}>
-                  {activityData.map((day, index) => (
-                    <div
-                      key={index}
-                      className={`aspect-square rounded-sm border hover:border-gray-400 cursor-pointer transition-all group relative ${
-                        day.date === new Date().toISOString().split('T')[0] ? 'border-2 border-blue-500' : 'border-gray-200'
-                      }`}
-                      style={{ backgroundColor: getActivityColor(day.level) }}
-                      title={`${day.formattedDate}: ${day.orders} orders, $${day.revenue.toFixed(2)} revenue`}
-                    >
-                      <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-2 py-1 bg-gray-800 text-white text-xs rounded opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap z-10">
-                        {day.formattedDate}<br/>
-                        {day.orders} orders, ${day.revenue.toFixed(2)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div className="mt-6 grid grid-cols-2 md:grid-cols-4 gap-6">
-                {[
-                  { label: 'Active Days', value: `${activityData.filter(d => d.orders > 0).length}/365` },
-                  { label: 'Peak Day', value: `${stats.peakDay?.orders || 0} orders` },
-                  { label: 'Avg Daily', value: `${(stats.totalActivity / 365).toFixed(1)} orders` },
-                  { label: 'Last 7 Days', value: `${activityData.slice(-7).filter(d => d.orders > 0).length} active` }
-                ].map((metric, index) => (
-                  <div key={index} className="text-center p-4 bg-gray-50 rounded-xl">
-                    <p className="text-sm text-gray-600">{metric.label}</p>
-                    <p className="text-lg font-semibold text-gray-800">{metric.value}</p>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <div className="text-center py-12">
-              <GitBranch className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-              <p className="text-gray-500 text-lg">No activity data available</p>
-            </div>
-          )}
-        </div>
-
-        {/* Charts Section */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-blue-400 to-blue-600 rounded-xl">
-                <TrendingUp className="h-5 w-5 text-white" />
-              </div>
-              Revenue Trend {dateFilter === 'today' ? '(Today)' : `(${dateFilter === 'custom' ? 'Custom Range' : dateFilter.charAt(0).toUpperCase() + dateFilter.slice(1)})`}
-            </h3>
-            {revenueData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={350}>
-                <AreaChart data={revenueData}>
-                  <XAxis 
-                    dataKey={dateFilter === 'today' ? 'time' : 'formattedDate'} 
-                    tick={{ fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                    interval={dateFilter === 'today' ? 1 : 'preserveStartEnd'}
-                  />
-                  <YAxis 
-                    tickFormatter={(value) => `$${value.toLocaleString()}`} 
-                    tick={{ fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip 
-                    formatter={(value, name) => [`${value.toLocaleString()}`, name === 'revenue' ? 'Revenue' : 'Orders']}
-                    labelFormatter={(label) => dateFilter === 'today' ? `Hour: ${label}` : `Date: ${label}`}
-                    contentStyle={{
-                      backgroundColor: 'white',
-                      border: 'none',
-                      borderRadius: '12px',
-                      boxShadow: '0 10px 25px rgba(0,0,0,0.1)'
-                    }}
-                  />
-                  <defs>
-                    <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
-                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
-                    </linearGradient>
-                  </defs>
-                  <Area 
-                    type="monotone" 
-                    dataKey="revenue" 
-                    stroke="#3b82f6" 
-                    fill="url(#colorRevenue)" 
-                    strokeWidth={3}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-center py-12">
-                <TrendingUp className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                <p className="text-gray-500 text-lg">No revenue data available</p>
-              </div>
-            )}
-          </div>
-
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-purple-400 to-purple-600 rounded-xl">
-                <Package className="h-5 w-5 text-white" />
-              </div>
-              Sales by Category
-            </h3>
-            {stats.categoryData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={350}>
-                <PieChart>
-                  <Pie
-                    data={stats.categoryData}
-                    cx="50%"
-                    cy="50%"
-                    outerRadius={120}
-                    dataKey="value"
-                    label={({name, percent}) => `${name} (${(percent * 100).toFixed(0)}%)`}
-                    labelLine={false}
+                    key={index}
+                    className={cn(
+                      'group relative aspect-square cursor-pointer rounded-sm border transition-all',
+                      day.date === new Date().toISOString().split('T')[0]
+                        ? 'border-2 border-accent-soft'
+                        : 'border-white/10 hover:border-white/30'
+                    )}
+                    style={{ backgroundColor: getActivityColor(day.level) }}
+                    title={`${day.formattedDate}: ${day.orders} orders, ${formatINR(day.revenue)} revenue`}
                   >
-                    {stats.categoryData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                  </Pie>
-                  <Tooltip 
-                    formatter={(value) => [`${value.toLocaleString()}`, 'Revenue']}
-                    contentStyle={{
-                      backgroundColor: 'white',
-                      border: 'none',
-                      borderRadius: '12px',
-                      boxShadow: '0 10px 25px rgba(0,0,0,0.1)'
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-center py-12">
-                <Package className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                <p className="text-gray-500 text-lg">No category data available</p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Data Tables */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-8">
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-xl">
-                <Package className="h-5 w-5 text-white" />
-              </div>
-              Top Products
-            </h3>
-            <div className="overflow-hidden">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b-2 border-gray-100">
-                    <th className="py-4 px-2 text-left text-sm font-semibold text-gray-600">Product</th>
-                    <th className="py-4 px-2 text-left text-sm font-semibold text-gray-600">Category</th>
-                    <th className="py-4 px-2 text-center text-sm font-semibold text-gray-600">Sold</th>
-                    <th className="py-4 px-2 text-right text-sm font-semibold text-gray-600">Revenue</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.topProducts.map((product) => (
-                    <tr key={product.id} className="hover:bg-gray-50 transition-colors border-b border-gray-50">
-                      <td className="py-4 px-2">
-                        <div className="font-semibold text-gray-800">{product.name}</div>
-                      </td>
-                      <td className="py-4 px-2">
-                        <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">
-                          {product.category}
-                        </span>
-                      </td>
-                      <td className="py-4 px-2 text-center font-semibold text-gray-700">{product.quantity}</td>
-                      <td className="py-4 px-2 text-right font-bold text-emerald-600">${product.revenue.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {stats.topProducts.length === 0 && (
-                <div className="text-center py-12">
-                  <Package className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p className="text-gray-500 text-lg">No product data available</p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-orange-400 to-orange-600 rounded-xl">
-                <Users className="h-5 w-5 text-white" />
-              </div>
-              Top Customers
-            </h3>
-            <div className="overflow-hidden">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b-2 border-gray-100">
-                    <th className="py-4 px-2 text-left text-sm font-semibold text-gray-600">Customer</th>
-                    <th className="py-4 px-2 text-center text-sm font-semibold text-gray-600">Orders</th>
-                    <th className="py-4 px-2 text-right text-sm font-semibold text-gray-600">Total Spent</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.topCustomers.map((customer) => (
-                    <tr key={customer.email} className="hover:bg-gray-50 transition-colors border-b border-gray-50">
-                      <td className="py-4 px-2">
-                        <div className="font-semibold text-gray-800">{customer.name}</div>
-                        <div className="text-sm text-gray-500">{customer.email}</div>
-                      </td>
-                      <td className="py-4 px-2 text-center">
-                        <span className="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm font-semibold">
-                          {customer.totalOrders}
-                        </span>
-                      </td>
-                      <td className="py-4 px-2 text-right font-bold text-emerald-600">${customer.totalSpent.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              {stats.topCustomers.length === 0 && (
-                <div className="text-center py-12">
-                  <Users className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p className="text-gray-500 text-lg">No customer data available</p>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Bottom Section */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-blue-400 to-blue-600 rounded-xl">
-                <ShoppingCart className="h-5 w-5 text-white" />
-              </div>
-              Recent Orders
-            </h3>
-            <div className="space-y-4">
-              {stats.recentOrders.map((order) => (
-                <div key={order.id} className="flex justify-between items-center p-4 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl hover:from-blue-50 hover:to-blue-100 transition-all">
-                  <div>
-                    <div className="font-bold text-gray-800">#{String(order.id).slice(-8)}</div>
-                    <div className="text-sm text-gray-600">{order.customerName || order.customer_name || 'Unknown'}</div>
-                    <div className="text-xs text-gray-500">{order.formattedDate}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="font-bold text-lg text-emerald-600">${(order.totalAmount || order.total || order.amount || 0).toFixed(2)}</div>
-                    <div className={`text-xs px-3 py-1 rounded-full font-medium ${
-                      (order.status || '').toLowerCase() === 'delivered' ? 'bg-emerald-100 text-emerald-800' :
-                      (order.status || '').toLowerCase() === 'pending' ? 'bg-yellow-100 text-yellow-800' :
-                      (order.status || '').toLowerCase() === 'processing' ? 'bg-blue-100 text-blue-800' :
-                      (order.status || '').toLowerCase() === 'shipped' ? 'bg-purple-100 text-purple-800' :
-                      (order.status || '').toLowerCase() === 'cancelled' ? 'bg-red-100 text-red-800' :
-                      'bg-gray-100 text-gray-800'
-                    }`}>
-                      {(order.status || 'Unknown').toUpperCase()}
+                    <div className="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 -translate-x-1/2 whitespace-nowrap rounded-field border border-white/10 bg-surface-3 px-2 py-1 text-caption text-ink opacity-0 shadow-lift transition-opacity group-hover:opacity-100">
+                      {day.formattedDate}<br />
+                      {day.orders} orders, {formatINR(day.revenue)}
                     </div>
                   </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-6 grid grid-cols-2 gap-4 md:grid-cols-4">
+              {[
+                { label: 'Active Days', value: `${activityData.filter(d => d.orders > 0).length}/365` },
+                { label: 'Peak Day', value: `${stats.peakDay?.orders || 0} orders` },
+                { label: 'Avg Daily', value: `${(stats.totalActivity / 365).toFixed(1)} orders` },
+                { label: 'Last 7 Days', value: `${activityData.slice(-7).filter(d => d.orders > 0).length} active` }
+              ].map((metric, index) => (
+                <div
+                  key={index}
+                  className="rounded-field border border-white/[0.06] bg-surface-inset/60 p-4 text-center"
+                >
+                  <p className="text-caption text-ink-subtle">{metric.label}</p>
+                  <p className="text-body font-semibold text-ink">{metric.value}</p>
                 </div>
               ))}
-              {stats.recentOrders.length === 0 && (
-                <div className="text-center py-12">
-                  <ShoppingCart className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p className="text-gray-500 text-lg">No recent orders</p>
-                </div>
-              )}
             </div>
-          </div>
+          </>
+        ) : (
+          <EmptyState icon={GitBranch} title="No activity data available" compact />
+        )}
+      </Panel>
 
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-red-400 to-red-600 rounded-xl">
-                <AlertCircle className="h-5 w-5 text-white" />
-              </div>
-              Low Stock Alert
-            </h3>
-            <div className="space-y-4">
-              {stats.lowStockProducts.map((product) => {
-                const stock = product.stockQuantity || product.stock || product.quantity || 0;
-                const price = product.price || 0;
-                return (
-                  <div key={product.id} className="flex justify-between items-center p-4 bg-gradient-to-r from-red-50 to-pink-50 rounded-xl border border-red-200">
-                    <div>
-                      <div className="font-semibold text-gray-800">{product.name || product.title || 'Unknown Product'}</div>
-                      <div className="text-sm text-gray-600">{product.category || 'Uncategorized'}</div>
-                    </div>
-                    <div className="text-right">
-                      <div className={`font-bold text-lg ${
-                        stock < 5 ? 'text-red-600' : 
-                        stock < 10 ? 'text-orange-600' : 'text-yellow-600'
-                      }`}>
-                        {stock} left
-                      </div>
-                      <div className="text-sm text-gray-500">${price.toFixed(2)}</div>
-                    </div>
+      {/* Charts Section */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-accent-soft" aria-hidden="true" />
+              Revenue Trend {dateFilter === 'today'
+                ? '(Today)'
+                : `(${dateFilter === 'custom' ? 'Custom Range' : dateFilter.charAt(0).toUpperCase() + dateFilter.slice(1)})`}
+            </span>
+          }
+        >
+          {revenueData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={350}>
+              <AreaChart data={revenueData}>
+                <XAxis
+                  dataKey={dateFilter === 'today' ? 'time' : 'formattedDate'}
+                  tick={AXIS_TICK}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={dateFilter === 'today' ? 1 : 'preserveStartEnd'}
+                />
+                <YAxis
+                  tickFormatter={(value) => formatINR(value)}
+                  tick={AXIS_TICK}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  formatter={(value, name) => [formatINR(value), name === 'revenue' ? 'Revenue' : 'Orders']}
+                  labelFormatter={(label) => dateFilter === 'today' ? `Hour: ${label}` : `Date: ${label}`}
+                  contentStyle={TOOLTIP_STYLE}
+                  labelStyle={{ color: '#93a1b5' }}
+                  cursor={{ stroke: GRID_STROKE }}
+                />
+                <defs>
+                  <linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#4f46e5" stopOpacity={0.35} />
+                    <stop offset="95%" stopColor="#4f46e5" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <Area
+                  type="monotone"
+                  dataKey="revenue"
+                  stroke="#818cf8"
+                  fill="url(#colorRevenue)"
+                  strokeWidth={2}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyState icon={TrendingUp} title="No revenue data available" compact />
+          )}
+        </Panel>
+
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-accent-secondary" aria-hidden="true" />
+              Sales by Category
+            </span>
+          }
+        >
+          {stats.categoryData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={350}>
+              <PieChart>
+                <Pie
+                  data={stats.categoryData}
+                  cx="50%"
+                  cy="50%"
+                  outerRadius={120}
+                  dataKey="value"
+                  label={({ name, percent }) => `${name} (${(percent * 100).toFixed(0)}%)`}
+                  labelLine={false}
+                  stroke="#0b1020"
+                >
+                  {stats.categoryData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value) => [formatINR(value), 'Revenue']}
+                  contentStyle={TOOLTIP_STYLE}
+                />
+              </PieChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyState icon={Package} title="No category data available" compact />
+          )}
+        </Panel>
+      </div>
+
+      {/* Data Tables */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        <Panel title="Top Products" padded={false} bodyClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-white/[0.06] bg-surface-inset/60">
+                  <th scope="col" className={thClass}>Product</th>
+                  <th scope="col" className={thClass}>Category</th>
+                  <th scope="col" className={cn(thClass, 'text-center')}>Sold</th>
+                  <th scope="col" className={cn(thClass, 'text-right')}>Revenue</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {stats.topProducts.map((product) => (
+                  <tr key={product.id} className="transition-colors hover:bg-white/[0.03]">
+                    <td className="px-3 py-3 font-medium text-ink">{product.name}</td>
+                    <td className="px-3 py-3">
+                      <Badge tone="accent">{product.category}</Badge>
+                    </td>
+                    <td className="px-3 py-3 text-center font-semibold text-ink-muted">
+                      {product.quantity}
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold text-state-success">
+                      {formatINR(product.revenue)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {stats.topProducts.length === 0 && (
+            <EmptyState icon={Package} title="No product data available" compact />
+          )}
+        </Panel>
+
+        <Panel title="Top Customers" padded={false} bodyClassName="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse">
+              <thead>
+                <tr className="border-b border-white/[0.06] bg-surface-inset/60">
+                  <th scope="col" className={thClass}>Customer</th>
+                  <th scope="col" className={cn(thClass, 'text-center')}>Orders</th>
+                  <th scope="col" className={cn(thClass, 'text-right')}>Total Spent</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/[0.05]">
+                {stats.topCustomers.map((customer) => (
+                  <tr key={customer.email} className="transition-colors hover:bg-white/[0.03]">
+                    <td className="px-3 py-3">
+                      <div className="font-medium text-ink">{customer.name}</div>
+                      <div className="text-caption text-ink-subtle">{customer.email}</div>
+                    </td>
+                    <td className="px-3 py-3 text-center">
+                      <Badge tone="accent" size="md">{customer.totalOrders}</Badge>
+                    </td>
+                    <td className="px-3 py-3 text-right font-semibold text-state-success">
+                      {formatINR(customer.totalSpent)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {stats.topCustomers.length === 0 && (
+            <EmptyState icon={Users} title="No customer data available" compact />
+          )}
+        </Panel>
+      </div>
+
+      {/* Bottom Section */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Panel title="Recent Orders">
+          <div className="space-y-3">
+            {stats.recentOrders.map((order) => (
+              <div
+                key={order.id}
+                className="flex items-center justify-between gap-3 rounded-field border border-white/[0.06] bg-surface-inset/50 p-3"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-ink">#{String(order.id).slice(-8)}</div>
+                  <div className="truncate text-label text-ink-muted">
+                    {order.customerName || order.customer_name || 'Unknown'}
                   </div>
-                );
-              })}
-              {stats.lowStockProducts.length === 0 && (
-                <div className="text-center py-12">
-                  <Package className="h-12 w-12 mx-auto mb-4 text-emerald-300" />
-                  <p className="text-emerald-600 text-lg font-semibold">All products well stocked!</p>
+                  <div className="text-caption text-ink-subtle">{order.formattedDate}</div>
                 </div>
-              )}
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl shadow-lg p-6">
-            <h3 className="text-xl font-bold text-gray-800 mb-6 flex items-center gap-3">
-              <div className="p-2 bg-gradient-to-r from-indigo-400 to-indigo-600 rounded-xl">
-                <Activity className="h-5 w-5 text-white" />
+                <div className="shrink-0 text-right">
+                  <div className="text-body font-semibold text-state-success">
+                    {formatINR(order.totalAmount || order.total || order.amount || 0)}
+                  </div>
+                  <div className="mt-1">
+                    <StatusPill status={(order.status || 'Unknown').toUpperCase()} />
+                  </div>
+                </div>
               </div>
-              Order Status
-            </h3>
-            {stats.statusData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={stats.statusData}>
-                  <XAxis 
-                    dataKey="name" 
-                    tick={{ fontSize: 12 }}
-                    angle={-45}
-                    textAnchor="end"
-                    height={80}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis 
-                    tick={{ fontSize: 12 }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip 
-                    contentStyle={{
-                      backgroundColor: 'white',
-                      border: 'none',
-                      borderRadius: '12px',
-                      boxShadow: '0 10px 25px rgba(0,0,0,0.1)'
-                    }}
-                  />
-                  <Bar dataKey="value" radius={[8, 8, 0, 0]}>
-                    {stats.statusData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.fill} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="text-center py-12">
-                <Activity className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                <p className="text-gray-500 text-lg">No status data available</p>
-              </div>
+            ))}
+            {stats.recentOrders.length === 0 && (
+              <EmptyState icon={ShoppingCart} title="No recent orders" compact />
             )}
           </div>
-        </div>
+        </Panel>
 
-        {/* Metrics Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="bg-gradient-to-br from-purple-500 to-purple-700 rounded-2xl shadow-xl p-6 text-white">
-            <h4 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              Customer Insights
-            </h4>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-purple-100">Repeat Customers</span>
-                <span className="font-bold text-xl">{stats.conversionMetrics.repeatCustomers}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-purple-100">Avg Orders/Customer</span>
-                <span className="font-bold text-xl">{stats.conversionMetrics.avgOrdersPerCustomer.toFixed(1)}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-purple-100">Customer LTV</span>
-                <span className="font-bold text-xl">${stats.conversionMetrics.customerLifetimeValue.toFixed(0)}</span>
-              </div>
-            </div>
+        <Panel title="Low Stock Alert">
+          <div className="space-y-3">
+            {stats.lowStockProducts.map((product) => {
+              const stock = product.stockQuantity || product.stock || product.quantity || 0;
+              const price = product.price || 0;
+              return (
+                <div
+                  key={product.id}
+                  className="flex items-center justify-between gap-3 rounded-field border border-state-danger/25 bg-state-danger/[0.06] p-3"
+                >
+                  <div className="min-w-0">
+                    <div className="truncate font-semibold text-ink">
+                      {product.name || product.title || 'Unknown Product'}
+                    </div>
+                    <div className="text-label text-ink-muted">
+                      {product.category || 'Uncategorized'}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="text-body font-semibold text-state-danger">
+                      {stock} left
+                    </div>
+                    <div className="text-caption text-ink-subtle">{formatINR(price)}</div>
+                  </div>
+                </div>
+              );
+            })}
+            {stats.lowStockProducts.length === 0 && (
+              <EmptyState
+                icon={Package}
+                title="All products well stocked!"
+                compact
+                className="text-state-success"
+              />
+            )}
           </div>
+        </Panel>
 
-          <div className="bg-gradient-to-br from-emerald-500 to-emerald-700 rounded-2xl shadow-xl p-6 text-white">
-            <h4 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <TrendingUp className="h-5 w-5" />
-              Performance Metrics
-            </h4>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-emerald-100">Active Days</span>
-                <span className="font-bold text-xl">{activityData.filter(d => d.orders > 0).length}/365</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-emerald-100">Best Day</span>
-                <span className="font-bold text-xl">{stats.peakDay?.orders || 0} orders</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-emerald-100">Consistency</span>
-                <span className="font-bold text-xl">
-                  {((activityData.filter(d => d.orders > 0).length / 365) * 100).toFixed(1)}%
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="bg-gradient-to-br from-blue-500 to-blue-700 rounded-2xl shadow-xl p-6 text-white">
-            <h4 className="text-lg font-bold mb-4 flex items-center gap-2">
-              <Activity className="h-5 w-5" />
-              Data Overview
-            </h4>
-            <div className="space-y-3">
-              <div className="flex justify-between items-center">
-                <span className="text-blue-100">Date Range</span>
-                <span className="font-bold text-xl capitalize">{dateFilter}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-blue-100">Total Records</span>
-                <span className="font-bold text-xl">{timeSeries.length}</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span className="text-blue-100">Last Updated</span>
-                <span className="font-bold text-sm">{new Date().toLocaleTimeString()}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="bg-white rounded-2xl shadow-lg p-6">
-          <div className="text-center">
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Analytics Dashboard</h3>
-            <p className="text-gray-600">Powered by real-time database integration</p>
-            <div className="flex justify-center items-center gap-2 mt-4 text-sm text-gray-500">
-              <div className="w-2 h-2 bg-emerald-500 rounded-full animate-pulse"></div>
-              <span>Live data • Auto-refreshed from your database</span>
-            </div>
-          </div>
-        </div>
+        <Panel title="Order Status">
+          {stats.statusData.length > 0 ? (
+            <ResponsiveContainer width="100%" height={280}>
+              <BarChart data={stats.statusData}>
+                <XAxis
+                  dataKey="name"
+                  tick={AXIS_TICK}
+                  angle={-45}
+                  textAnchor="end"
+                  height={80}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis tick={AXIS_TICK} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'rgba(255,255,255,0.04)' }} />
+                <Bar dataKey="value" radius={[8, 8, 0, 0]}>
+                  {stats.statusData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyState icon={Activity} title="No status data available" compact />
+          )}
+        </Panel>
       </div>
+
+      {/* Metrics Summary Cards */}
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <Panel
+          glass
+          title={
+            <span className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-accent-soft" aria-hidden="true" />
+              Customer Insights
+            </span>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Repeat Customers</span>
+              <span className="text-h3 font-semibold text-ink">
+                {stats.conversionMetrics.repeatCustomers}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Avg Orders/Customer</span>
+              <span className="text-h3 font-semibold text-ink">
+                {stats.conversionMetrics.avgOrdersPerCustomer.toFixed(1)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Customer LTV</span>
+              <span className="text-h3 font-semibold text-state-success">
+                {formatINR(stats.conversionMetrics.customerLifetimeValue)}
+              </span>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <TrendingUp className="h-5 w-5 text-state-success" aria-hidden="true" />
+              Performance Metrics
+            </span>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Active Days</span>
+              <span className="text-h3 font-semibold text-ink">
+                {activityData.filter(d => d.orders > 0).length}/365
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Best Day</span>
+              <span className="text-h3 font-semibold text-ink">
+                {stats.peakDay?.orders || 0} orders
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Consistency</span>
+              <span className="text-h3 font-semibold text-ink">
+                {((activityData.filter(d => d.orders > 0).length / 365) * 100).toFixed(1)}%
+              </span>
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title={
+            <span className="flex items-center gap-2">
+              <Activity className="h-5 w-5 text-accent-secondary" aria-hidden="true" />
+              Data Overview
+            </span>
+          }
+        >
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Date Range</span>
+              <span className="text-h3 font-semibold capitalize text-ink">{dateFilter}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Total Records</span>
+              <span className="text-h3 font-semibold text-ink">{timeSeries.length}</span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-label text-ink-muted">Last Updated</span>
+              <span className="text-label font-semibold text-ink">
+                {new Date().toLocaleTimeString()}
+              </span>
+            </div>
+          </div>
+        </Panel>
+      </div>
+
+      {/* Footer */}
+      <Panel className="text-center">
+        <h3 className="mb-1 text-h3 font-semibold text-ink">Analytics Dashboard</h3>
+        <p className="text-label text-ink-muted">Powered by real-time database integration</p>
+        <div className="mt-3 flex items-center justify-center gap-2 text-caption text-ink-subtle">
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 rounded-full bg-state-success motion-safe:animate-pulse"
+          />
+          <span>Live data • Auto-refreshed from your database</span>
+        </div>
+      </Panel>
     </div>
   );
 }

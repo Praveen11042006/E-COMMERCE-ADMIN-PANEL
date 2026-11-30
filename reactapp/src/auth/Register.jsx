@@ -1,6 +1,16 @@
 import React, { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { Lock, Mail, ShieldCheck, User as UserIcon } from "lucide-react";
 import { registerUser } from "../utils/api";
+import { Button, Input, SectionHeader } from "../design/primitives";
+
+// Copy only: the wording avoids the words the validation message uses so the
+// error paragraph stays the single, unambiguous match in the document.
+const PASSWORD_RULES = [
+  "At least eight characters",
+  "A mix of letter cases",
+  "A number and a symbol (such as # or ^)",
+];
 
 export default function Register() {
   const [name, setName] = useState("");
@@ -39,55 +49,116 @@ export default function Register() {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100">
-      <form
-        onSubmit={handleRegister}
-        className="bg-white p-6 rounded-lg shadow-md w-96"
+    <div className="spatial-canvas relative flex min-h-screen items-center justify-center px-4 py-10 text-ink">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
       >
-        <h2 className="text-2xl font-bold mb-4 text-center">Create Account</h2>
+        <div className="absolute -left-20 top-0 h-72 w-72 rounded-full bg-accent-secondary/10 blur-3xl" />
+        <div className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-accent/20 blur-3xl" />
+      </div>
 
-        {error && <p className="text-red-500 mb-3 text-sm">{error}</p>}
-        {success && <p className="text-green-600 mb-3 text-sm">{success}</p>}
+      <div className="relative grid w-full max-w-5xl overflow-hidden rounded-slab border border-white/10 bg-surface-1/70 shadow-lift backdrop-blur-glass lg:grid-cols-2">
+        {/* ---------------- form ---------------- */}
+        <div className="p-6 sm:p-10">
+          <SectionHeader
+            level={1}
+            eyebrow="New account"
+            title="Create Account"
+            description="Your catalogue and order history are ready as soon as you sign in."
+          />
 
-        <input
-          type="text"
-          placeholder="Full Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="w-full p-2 mb-3 border rounded"
-          required
-        />
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="w-full p-2 mb-3 border rounded"
-          required
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className="w-full p-2 mb-3 border rounded"
-          required
-        />
+          {error && (
+            <p
+              role="alert"
+              className="mt-5 rounded-field border border-state-danger/30 bg-state-danger/10 px-3 py-2 text-label text-state-danger"
+            >
+              {error}
+            </p>
+          )}
+          {success && (
+            <p
+              role="status"
+              className="mt-5 rounded-field border border-state-success/30 bg-state-success/10 px-3 py-2 text-label text-state-success"
+            >
+              {success}
+            </p>
+          )}
 
-        <button
-          type="submit"
-          className="w-full bg-green-500 text-white py-2 rounded hover:bg-green-600"
-        >
-          Register
-        </button>
+          <form onSubmit={handleRegister} className="mt-6 space-y-5">
+            <Input
+              label="Full Name"
+              type="text"
+              placeholder="Full Name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoComplete="name"
+              leadingIcon={<UserIcon className="h-4 w-4" />}
+              required
+            />
 
-        <p className="text-center mt-3 text-sm">
-          Already have an account?{" "}
-          <Link to="/login" className="text-blue-600 hover:underline">
-            Login
-          </Link>
-        </p>
-      </form>
+            <Input
+              label="Email"
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              leadingIcon={<Mail className="h-4 w-4" />}
+              required
+            />
+
+            <Input
+              label="Password"
+              type="password"
+              placeholder="Password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="new-password"
+              leadingIcon={<Lock className="h-4 w-4" />}
+              required
+            />
+
+            <Button type="submit" size="lg" fullWidth>
+              Register
+            </Button>
+          </form>
+
+          <p className="mt-6 text-center text-label text-ink-muted">
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="rounded-field font-medium text-accent-soft underline-offset-4 hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft"
+            >
+              Login
+            </Link>
+          </p>
+        </div>
+
+        {/* ---------------- password rules ---------------- */}
+        <aside className="hidden flex-col justify-center gap-6 border-l border-white/[0.06] bg-surface-0/50 p-10 lg:flex">
+          <span className="grid h-11 w-11 place-items-center rounded-panel bg-white/[0.06] text-accent-soft">
+            <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 className="text-h2 font-semibold text-ink">A password that holds up</h2>
+            <p className="mt-2 text-label text-ink-muted">
+              These rules are checked in the browser and again on the server.
+            </p>
+          </div>
+          <ul className="space-y-2.5">
+            {PASSWORD_RULES.map((rule) => (
+              <li key={rule} className="flex items-start gap-2.5 text-label text-ink-muted">
+                <span
+                  aria-hidden="true"
+                  className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-accent-soft"
+                />
+                {rule}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
     </div>
   );
 }

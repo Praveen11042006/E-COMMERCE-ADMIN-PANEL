@@ -1,24 +1,55 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Ticket, Plus, Pencil, Trash2, AlertCircle, CheckCircle, RefreshCw, X } from 'lucide-react';
-import { fetchCoupons, createCoupon, updateCoupon, deleteCoupon } from '../utils/api';
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Ticket,
+  Plus,
+  Pencil,
+  Trash2,
+  AlertCircle,
+  CheckCircle,
+  RefreshCw,
+  X,
+} from "lucide-react";
+import { fetchCoupons, createCoupon, updateCoupon, deleteCoupon } from "../utils/api";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Input,
+  Panel,
+  SectionHeader,
+  Spinner,
+} from "../design/primitives";
+import { cn } from "../design/lib/cn";
 
 const emptyForm = {
-  code: '',
-  discountType: 'PERCENTAGE',
-  discountValue: '',
-  minOrderAmount: '',
-  maxDiscount: '',
-  usageLimit: '',
-  expiryDate: '',
+  code: "",
+  discountType: "PERCENTAGE",
+  discountValue: "",
+  minOrderAmount: "",
+  maxDiscount: "",
+  usageLimit: "",
+  expiryDate: "",
 };
 
 const formatCurrency = (amount) =>
-  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(
-    Number(amount) || 0
-  );
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number(amount) || 0);
 
 const formatExpiry = (value) =>
-  value ? new Date(value).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : 'No expiry';
+  value
+    ? new Date(value).toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "No expiry";
+
+const selectClass =
+  "w-full rounded-field border border-white/10 bg-surface-inset/80 px-3 py-2.5 text-body " +
+  "text-ink transition-colors focus:border-accent-soft focus:outline-none focus:ring-2 focus:ring-accent-soft/30";
 
 /**
  * Phase 13B/13D — admin coupon management.
@@ -29,8 +60,8 @@ const CouponList = () => {
   const [coupons, setCoupons] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [form, setForm] = useState(emptyForm);
   // null = create mode; otherwise the id of the coupon being edited.
@@ -39,12 +70,12 @@ const CouponList = () => {
   const loadCoupons = useCallback(async () => {
     try {
       setLoading(true);
-      setError('');
+      setError("");
       const res = await fetchCoupons();
       setCoupons(Array.isArray(res.data) ? res.data : []);
     } catch (err) {
-      console.error('loadCoupons error', err);
-      setError(err.response?.data?.message || 'Failed to load coupons. Please try again.');
+      console.error("loadCoupons error", err);
+      setError(err.response?.data?.message || "Failed to load coupons. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -56,7 +87,7 @@ const CouponList = () => {
 
   useEffect(() => {
     if (!success) return undefined;
-    const timer = setTimeout(() => setSuccess(''), 4000);
+    const timer = setTimeout(() => setSuccess(""), 4000);
     return () => clearTimeout(timer);
   }, [success]);
 
@@ -68,29 +99,29 @@ const CouponList = () => {
   const validate = () => {
     const errors = {};
     if (!form.code.trim()) {
-      errors.code = 'Coupon code is required';
+      errors.code = "Coupon code is required";
     } else if (!/^[A-Za-z0-9_-]+$/.test(form.code.trim())) {
-      errors.code = 'Use letters, digits, dashes or underscores only';
+      errors.code = "Use letters, digits, dashes or underscores only";
     }
 
     const value = Number(form.discountValue);
     if (!form.discountValue || Number.isNaN(value) || value <= 0) {
-      errors.discountValue = 'Discount value must be greater than 0';
-    } else if (form.discountType === 'PERCENTAGE' && value > 100) {
-      errors.discountValue = 'Percentage discount cannot exceed 100';
+      errors.discountValue = "Discount value must be greater than 0";
+    } else if (form.discountType === "PERCENTAGE" && value > 100) {
+      errors.discountValue = "Percentage discount cannot exceed 100";
     }
 
-    if (form.minOrderAmount !== '' && Number(form.minOrderAmount) < 0) {
-      errors.minOrderAmount = 'Minimum order amount cannot be negative';
+    if (form.minOrderAmount !== "" && Number(form.minOrderAmount) < 0) {
+      errors.minOrderAmount = "Minimum order amount cannot be negative";
     }
-    if (form.discountType === 'PERCENTAGE' && form.maxDiscount !== '' && Number(form.maxDiscount) < 0) {
-      errors.maxDiscount = 'Maximum discount cannot be negative';
+    if (form.discountType === "PERCENTAGE" && form.maxDiscount !== "" && Number(form.maxDiscount) < 0) {
+      errors.maxDiscount = "Maximum discount cannot be negative";
     }
-    if (form.usageLimit !== '' && Number(form.usageLimit) < 0) {
-      errors.usageLimit = 'Usage limit cannot be negative';
+    if (form.usageLimit !== "" && Number(form.usageLimit) < 0) {
+      errors.usageLimit = "Usage limit cannot be negative";
     }
     if (form.expiryDate && new Date(form.expiryDate) <= new Date()) {
-      errors.expiryDate = 'Expiry date must be in the future';
+      errors.expiryDate = "Expiry date must be in the future";
     }
 
     setFieldErrors(errors);
@@ -106,34 +137,37 @@ const CouponList = () => {
   // Load a coupon into the form. usedCount/active are shown in the table but are
   // never edited or submitted — the backend preserves them.
   const startEdit = (coupon) => {
-    setError('');
-    setSuccess('');
+    setError("");
+    setSuccess("");
     setFieldErrors({});
     setEditingId(coupon.id);
     setForm({
-      code: coupon.code || '',
-      discountType: coupon.discountType || 'PERCENTAGE',
-      discountValue: String(coupon.discountValue ?? ''),
-      minOrderAmount: coupon.minOrderAmount ? String(coupon.minOrderAmount) : '',
-      maxDiscount: coupon.maxDiscount ? String(coupon.maxDiscount) : '',
-      usageLimit: coupon.usageLimit ? String(coupon.usageLimit) : '',
-      expiryDate: coupon.expiryDate ? String(coupon.expiryDate).slice(0, 10) : '',
+      code: coupon.code || "",
+      discountType: coupon.discountType || "PERCENTAGE",
+      discountValue: String(coupon.discountValue ?? ""),
+      minOrderAmount: coupon.minOrderAmount ? String(coupon.minOrderAmount) : "",
+      maxDiscount: coupon.maxDiscount ? String(coupon.maxDiscount) : "",
+      usageLimit: coupon.usageLimit ? String(coupon.usageLimit) : "",
+      expiryDate: coupon.expiryDate ? String(coupon.expiryDate).slice(0, 10) : "",
     });
   };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    setError('');
-    setSuccess('');
+    setError("");
+    setSuccess("");
     if (!validate()) return;
 
     const payload = {
       code: form.code.trim(),
       discountType: form.discountType,
       discountValue: Number(form.discountValue),
-      minOrderAmount: form.minOrderAmount === '' ? 0 : Number(form.minOrderAmount),
-      maxDiscount: form.discountType === 'PERCENTAGE' && form.maxDiscount !== '' ? Number(form.maxDiscount) : 0,
-      usageLimit: form.usageLimit === '' ? 0 : Number(form.usageLimit),
+      minOrderAmount: form.minOrderAmount === "" ? 0 : Number(form.minOrderAmount),
+      maxDiscount:
+        form.discountType === "PERCENTAGE" && form.maxDiscount !== ""
+          ? Number(form.maxDiscount)
+          : 0,
+      usageLimit: form.usageLimit === "" ? 0 : Number(form.usageLimit),
     };
     // The backend field is a LocalDateTime; send the end of the chosen day.
     if (form.expiryDate) {
@@ -146,17 +180,23 @@ const CouponList = () => {
         ? await updateCoupon(editingId, payload)
         : await createCoupon(payload);
       const savedCode = res.data?.code || payload.code.toUpperCase();
-      setSuccess(editingId
-        ? `Coupon ${savedCode} updated successfully`
-        : `Coupon ${savedCode} created successfully`);
+      setSuccess(
+        editingId
+          ? `Coupon ${savedCode} updated successfully`
+          : `Coupon ${savedCode} created successfully`
+      );
       resetForm();
       await loadCoupons();
     } catch (err) {
-      console.error(editingId ? 'updateCoupon error' : 'createCoupon error', err);
+      console.error(editingId ? "updateCoupon error" : "createCoupon error", err);
       const data = err.response?.data;
       if (data?.errors) setFieldErrors(data.errors);
-      setError(data?.message
-        || (editingId ? 'Failed to update coupon. Please try again.' : 'Failed to create coupon. Please try again.'));
+      setError(
+        data?.message ||
+          (editingId
+            ? "Failed to update coupon. Please try again."
+            : "Failed to create coupon. Please try again.")
+      );
     } finally {
       setSaving(false);
     }
@@ -165,274 +205,242 @@ const CouponList = () => {
   const handleDelete = async (coupon) => {
     if (!window.confirm(`Delete coupon "${coupon.code}"?`)) return;
     try {
-      setError('');
+      setError("");
       await deleteCoupon(coupon.id);
       setSuccess(`Coupon ${coupon.code} deleted`);
       await loadCoupons();
     } catch (err) {
-      console.error('deleteCoupon error', err);
-      setError(err.response?.data?.message || 'Failed to delete coupon. Please try again.');
+      console.error("deleteCoupon error", err);
+      setError(err.response?.data?.message || "Failed to delete coupon. Please try again.");
     }
   };
 
+  const thClass =
+    "whitespace-nowrap px-4 py-3 text-left text-caption font-semibold uppercase tracking-wide text-ink-subtle";
+
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Ticket className="text-blue-600" size={24} />
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">Coupons</h1>
-              <p className="text-gray-600">Create and retire discount codes used at checkout</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={loadCoupons}
-            disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+      <SectionHeader
+        level={1}
+        eyebrow="Promotions"
+        title="Coupons"
+        description="Create and retire discount codes used at checkout."
+        actions={
+          <Button variant="secondary" size="sm" onClick={loadCoupons} disabled={loading}>
+            <RefreshCw
+              className={cn("h-4 w-4", loading && "animate-spin motion-reduce:animate-none")}
+              aria-hidden="true"
+            />
             Refresh
-          </button>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {success && (
-        <div className="flex items-center gap-3 bg-green-50 border border-green-200 text-green-800 rounded-lg p-4">
-          <CheckCircle size={20} />
-          <span className="text-sm font-medium">{success}</span>
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-card border border-state-success/30 bg-state-success/10 px-4 py-3 text-state-success"
+        >
+          <CheckCircle size={20} aria-hidden="true" />
+          <span className="text-label font-medium">{success}</span>
         </div>
       )}
       {error && (
-        <div className="flex items-center gap-3 bg-red-50 border border-red-200 text-red-800 rounded-lg p-4">
-          <AlertCircle size={20} />
-          <span className="text-sm font-medium">{error}</span>
+        <div
+          role="alert"
+          className="flex items-center gap-3 rounded-card border border-state-danger/30 bg-state-danger/10 px-4 py-3 text-state-danger"
+        >
+          <AlertCircle size={20} aria-hidden="true" />
+          <span className="text-label font-medium">{error}</span>
         </div>
       )}
 
       {/* Create form */}
-      <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 space-y-4">
-        <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-          {editingId ? <Pencil size={18} className="text-blue-600" /> : <Plus size={18} className="text-blue-600" />}
-          {editingId ? `Edit coupon ${form.code}` : 'New coupon'}
-        </h2>
+      <Panel>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <h2 className="flex items-center gap-2 text-h3 font-semibold text-ink">
+            {editingId ? (
+              <Pencil size={18} className="text-accent-soft" aria-hidden="true" />
+            ) : (
+              <Plus size={18} className="text-accent-soft" aria-hidden="true" />
+            )}
+            {editingId ? `Edit coupon ${form.code}` : "New coupon"}
+          </h2>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div>
-            <label htmlFor="coupon-code" className="block text-sm font-medium text-gray-700 mb-1">
-              Code
-            </label>
-            <input
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <Input
               id="coupon-code"
+              label="Code"
               value={form.code}
-              onChange={(e) => setField('code', e.target.value)}
+              onChange={(e) => setField("code", e.target.value)}
               placeholder="SAVE10"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              error={fieldErrors.code}
             />
-            {fieldErrors.code && <p className="mt-1 text-xs text-red-600">{fieldErrors.code}</p>}
-          </div>
 
-          <div>
-            <label htmlFor="coupon-type" className="block text-sm font-medium text-gray-700 mb-1">
-              Discount type
+            <label className="block">
+              <span className="mb-1.5 block text-label font-medium text-ink-muted">
+                Discount type
+              </span>
+              <select
+                id="coupon-type"
+                value={form.discountType}
+                onChange={(e) => setField("discountType", e.target.value)}
+                className={selectClass}
+              >
+                <option value="PERCENTAGE">Percentage (%)</option>
+                <option value="FIXED">Fixed amount</option>
+              </select>
             </label>
-            <select
-              id="coupon-type"
-              value={form.discountType}
-              onChange={(e) => setField('discountType', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="PERCENTAGE">Percentage (%)</option>
-              <option value="FIXED">Fixed amount</option>
-            </select>
-          </div>
 
-          <div>
-            <label htmlFor="coupon-value" className="block text-sm font-medium text-gray-700 mb-1">
-              Discount value
-            </label>
-            <input
+            <Input
               id="coupon-value"
+              label="Discount value"
               type="number"
               min="0"
               step="0.01"
               value={form.discountValue}
-              onChange={(e) => setField('discountValue', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              onChange={(e) => setField("discountValue", e.target.value)}
+              error={fieldErrors.discountValue}
             />
-            {fieldErrors.discountValue && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.discountValue}</p>
-            )}
-          </div>
 
-          <div>
-            <label htmlFor="coupon-min-order" className="block text-sm font-medium text-gray-700 mb-1">
-              Minimum order amount
-            </label>
-            <input
+            <Input
               id="coupon-min-order"
+              label="Minimum order amount"
               type="number"
               min="0"
               step="0.01"
               value={form.minOrderAmount}
-              onChange={(e) => setField('minOrderAmount', e.target.value)}
+              onChange={(e) => setField("minOrderAmount", e.target.value)}
               placeholder="0"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              error={fieldErrors.minOrderAmount}
             />
-            {fieldErrors.minOrderAmount && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.minOrderAmount}</p>
-            )}
-          </div>
 
-          {form.discountType === 'PERCENTAGE' && (
-            <div>
-              <label htmlFor="coupon-max-discount" className="block text-sm font-medium text-gray-700 mb-1">
-                Maximum discount (0 = no cap)
-              </label>
-              <input
+            {form.discountType === "PERCENTAGE" && (
+              <Input
                 id="coupon-max-discount"
+                label="Maximum discount (0 = no cap)"
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.maxDiscount}
-                onChange={(e) => setField('maxDiscount', e.target.value)}
+                onChange={(e) => setField("maxDiscount", e.target.value)}
                 placeholder="0"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                error={fieldErrors.maxDiscount}
               />
-              {fieldErrors.maxDiscount && (
-                <p className="mt-1 text-xs text-red-600">{fieldErrors.maxDiscount}</p>
-              )}
-            </div>
-          )}
+            )}
 
-          <div>
-            <label htmlFor="coupon-usage-limit" className="block text-sm font-medium text-gray-700 mb-1">
-              Usage limit (0 = unlimited)
-            </label>
-            <input
+            <Input
               id="coupon-usage-limit"
+              label="Usage limit (0 = unlimited)"
               type="number"
               min="0"
               value={form.usageLimit}
-              onChange={(e) => setField('usageLimit', e.target.value)}
+              onChange={(e) => setField("usageLimit", e.target.value)}
               placeholder="0"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              error={fieldErrors.usageLimit}
             />
-            {fieldErrors.usageLimit && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.usageLimit}</p>
-            )}
-          </div>
 
-          <div>
-            <label htmlFor="coupon-expiry" className="block text-sm font-medium text-gray-700 mb-1">
-              Expiry date (optional)
-            </label>
-            <input
+            <Input
               id="coupon-expiry"
+              label="Expiry date (optional)"
               type="date"
               value={form.expiryDate}
-              onChange={(e) => setField('expiryDate', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+              onChange={(e) => setField("expiryDate", e.target.value)}
+              error={fieldErrors.expiryDate}
             />
-            {fieldErrors.expiryDate && (
-              <p className="mt-1 text-xs text-red-600">{fieldErrors.expiryDate}</p>
-            )}
           </div>
-        </div>
 
-        <div className="flex justify-end gap-2">
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              disabled={saving}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
-            >
-              <X size={16} />
-              Cancel edit
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
-          >
-            {editingId ? <Pencil size={16} /> : <Plus size={16} />}
-            {saving ? 'Saving...' : editingId ? 'Save changes' : 'Create coupon'}
-          </button>
-        </div>
-      </form>
+          <div className="flex flex-wrap justify-end gap-2">
+            {editingId && (
+              <Button type="button" variant="secondary" onClick={resetForm} disabled={saving}>
+                <X size={16} aria-hidden="true" />
+                Cancel edit
+              </Button>
+            )}
+            <Button type="submit" disabled={saving} loading={saving}>
+              {editingId ? (
+                <Pencil size={16} aria-hidden="true" />
+              ) : (
+                <Plus size={16} aria-hidden="true" />
+              )}
+              {saving ? "Saving..." : editingId ? "Save changes" : "Create coupon"}
+            </Button>
+          </div>
+        </form>
+      </Panel>
 
       {/* Coupon table */}
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">Coupons ({coupons.length})</h2>
-        </div>
-
+      <Panel padded={false} bodyClassName="p-0" title={`Coupons (${coupons.length})`}>
         {loading ? (
           <div className="flex items-center justify-center py-16">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
-            <span className="sr-only">Loading coupons</span>
+            <Spinner label="Loading coupons" />
           </div>
         ) : coupons.length === 0 ? (
-          <div className="text-center py-16 text-gray-600">No coupons yet.</div>
+          <div className="px-5 py-4">
+            <EmptyState icon={Ticket} title="No coupons yet." compact />
+          </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Code</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Discount</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Min order</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Usage</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+            <table className="w-full min-w-[48rem] border-collapse">
+              <thead>
+                <tr className="border-y border-white/[0.06] bg-surface-inset/60">
+                  <th scope="col" className={thClass}>Code</th>
+                  <th scope="col" className={thClass}>Discount</th>
+                  <th scope="col" className={thClass}>Min order</th>
+                  <th scope="col" className={thClass}>Usage</th>
+                  <th scope="col" className={thClass}>Expiry</th>
+                  <th scope="col" className={cn(thClass, "text-right")}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
+              <tbody className="divide-y divide-white/[0.05]">
                 {coupons.map((coupon) => (
-                  <tr key={coupon.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="font-mono text-sm font-semibold text-gray-900">{coupon.code}</span>
+                  <tr key={coupon.id} className="transition-colors hover:bg-white/[0.03]">
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className="font-mono text-label font-semibold text-ink">
+                        {coupon.code}
+                      </span>
                       {coupon.active === false && (
-                        <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">inactive</span>
+                        <span className="ml-2">
+                          <Badge tone="neutral">inactive</Badge>
+                        </span>
                       )}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {coupon.discountType === 'PERCENTAGE'
-                        ? `${coupon.discountValue}%${coupon.maxDiscount > 0 ? ` (max ${formatCurrency(coupon.maxDiscount)})` : ''}`
+                    <td className="whitespace-nowrap px-4 py-3 text-label text-ink">
+                      {coupon.discountType === "PERCENTAGE"
+                        ? `${coupon.discountValue}%${coupon.maxDiscount > 0 ? ` (max ${formatCurrency(coupon.maxDiscount)})` : ""}`
                         : formatCurrency(coupon.discountValue)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td className="whitespace-nowrap px-4 py-3 text-label text-ink-muted">
                       {formatCurrency(coupon.minOrderAmount)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
-                      {coupon.usageLimit > 0 ? `${coupon.usedCount} / ${coupon.usageLimit}` : `${coupon.usedCount} / ∞`}
+                    <td className="whitespace-nowrap px-4 py-3 text-label text-ink-muted">
+                      {coupon.usageLimit > 0
+                        ? `${coupon.usedCount} / ${coupon.usageLimit}`
+                        : `${coupon.usedCount} / ∞`}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                    <td className="whitespace-nowrap px-4 py-3 text-label text-ink-muted">
                       {formatExpiry(coupon.expiryDate)}
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-2">
-                        <button
-                          type="button"
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="secondary"
                           onClick={() => startEdit(coupon)}
                           aria-label={`Edit coupon ${coupon.code}`}
-                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-blue-600 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors"
                         >
-                          <Pencil size={14} />
+                          <Pencil size={14} aria-hidden="true" />
                           Edit
-                        </button>
-                        <button
-                          type="button"
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
                           onClick={() => handleDelete(coupon)}
                           aria-label={`Delete coupon ${coupon.code}`}
-                          className="inline-flex items-center gap-1 px-3 py-2 text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} aria-hidden="true" />
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -441,7 +449,7 @@ const CouponList = () => {
             </table>
           </div>
         )}
-      </div>
+      </Panel>
     </div>
   );
 };

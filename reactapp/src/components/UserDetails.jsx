@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { ArrowLeft, Save, Trash2 } from "lucide-react";
 import { getUserById, updateUser, deleteUser } from "../utils/api.js";
+import { Badge, Button, Input, Panel, SectionHeader, Spinner } from "../design/primitives";
 
 const UserDetails = () => {
   const { id } = useParams();
@@ -27,9 +29,9 @@ const UserDetails = () => {
   }, [id]);
 
   const handleChange = (e) => {
-    setFormData(prev => ({ 
-      ...prev, 
-      [e.target.name]: e.target.value 
+    setFormData((prev) => ({
+      ...prev,
+      [e.target.name]: e.target.value,
     }));
   };
 
@@ -63,105 +65,133 @@ const UserDetails = () => {
     }
   };
 
+  const fieldLabel = (field) =>
+    field.charAt(0).toUpperCase() + field.slice(1).replace(/([A-Z])/g, " $1");
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <div className="text-gray-600">Loading user...</div>
+      <div className="flex min-h-[24rem] items-center justify-center">
+        <div className="flex flex-col items-center gap-3">
+          <Spinner size="lg" label="" />
+          <p className="text-label text-ink-muted">Loading user...</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-4xl mx-auto">
-        <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-          
-          {/* Header */}
-          <div className="bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-8">
-            <div className="flex items-center justify-between">
-              <div>
-                <h1 className="text-2xl font-semibold text-white">Edit User Profile</h1>
-                <p className="text-blue-100 mt-1">Update user information and settings</p>
-              </div>
-              
-              {/* Back Button */}
-              <button
-                onClick={() => navigate("/admin/users")}
-                className="px-4 py-2 bg-white/20 hover:bg-white/30 rounded-lg font-medium text-white backdrop-blur-sm border border-white/30 transition-all duration-200 flex items-center gap-2"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                </svg>
-                Back to Users
-              </button>
-            </div>
-          </div>
+    <div className="mx-auto w-full max-w-4xl space-y-6">
+      <SectionHeader
+        level={1}
+        eyebrow="Accounts"
+        title="Edit User Profile"
+        description="Update user information and settings."
+        actions={
+          <Button variant="secondary" size="sm" onClick={() => navigate("/admin/users")}>
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to Users
+          </Button>
+        }
+      />
 
-          {/* Form */}
-          <div className="p-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {["name", "email", "active"].filter((field) => field in formData).map((field) => {
-                if (field.toLowerCase().includes("password")) return null;
-                
+      <Panel>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {["name", "email", "active"]
+            .filter((field) => field in formData)
+            .map((field) => {
+              if (field.toLowerCase().includes("password")) return null;
+
+              if (field === "active") {
+                const isActive = Boolean(formData.active);
+
                 return (
-                  <div key={field} className="space-y-2">
-                    <label className="block text-sm font-medium text-gray-700">
-                      {field.charAt(0).toUpperCase() + field.slice(1).replace(/([A-Z])/g, ' $1')}
+                  <div key={field} className="flex flex-col justify-end">
+                    <span className="mb-1.5 block text-label font-medium text-ink-muted">
+                      {fieldLabel(field)}
+                    </span>
+                    <label
+                      htmlFor="user-active"
+                      className="flex cursor-pointer items-center gap-3 rounded-field border border-white/10 bg-surface-inset/60 px-3 py-2.5 transition-colors hover:bg-surface-inset"
+                    >
+                      <input
+                        id="user-active"
+                        type="checkbox"
+                        name={field}
+                        checked={isActive}
+                        onChange={(e) =>
+                          setFormData((prev) => ({ ...prev, active: e.target.checked }))
+                        }
+                        className="h-4 w-4 rounded border-white/20 bg-surface-inset text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-soft focus-visible:ring-offset-2 focus-visible:ring-offset-surface-1"
+                      />
+                      <span className="text-label text-ink">
+                        {isActive ? "Active account" : "Inactive account"}
+                      </span>
+                      <span className="ml-auto">
+                        <Badge tone={isActive ? "success" : "neutral"}>
+                          {isActive ? "Enabled" : "Disabled"}
+                        </Badge>
+                      </span>
                     </label>
-                    <input
-                      type={field === "active" ? "checkbox" : "text"}
-                      name={field}
-                      value={field === "active" ? undefined : (formData[field] || "")}
-                      checked={field === "active" ? Boolean(formData[field]) : undefined}
-                      onChange={(e) => field === "active"
-                        ? setFormData(prev => ({ ...prev, active: e.target.checked }))
-                        : handleChange(e)}
-                      className={`w-full px-3 py-2 border rounded-md shadow-sm transition-colors ${
-                        field === "id" 
-                          ? "bg-gray-50 border-gray-200 text-gray-500 cursor-not-allowed" 
-                          : "bg-white border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 hover:border-gray-400"
-                      }`}
-                    />
                   </div>
                 );
-              })}
-              <div className="space-y-2">
-                <label className="block text-sm font-medium text-gray-700">New password (optional)</label>
-                <input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-md shadow-sm bg-white border-gray-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20" />
-              </div>
-            </div>
-          </div>
+              }
 
-          {/* Actions */}
-          <div className="bg-gray-50 px-6 py-4 flex flex-col sm:flex-row gap-3 sm:justify-between border-t border-gray-200">
-            <button
-              onClick={() => navigate("/admin/users")}
-              className="px-4 py-2 text-gray-700 bg-white border border-gray-300 rounded-md font-medium hover:bg-gray-50 hover:border-gray-400 transition-colors"
-            >
-              Cancel
-            </button>
-            
-            <div className="flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={handleDelete}
-                className="px-4 py-2 bg-red-600 text-white rounded-md font-medium hover:bg-red-700 transition-colors focus:ring-2 focus:ring-red-500/20"
-              >
-                Delete User
-              </button>
-              
-              <button
-                onClick={handleUpdate}
-                disabled={saving}
-                className="px-6 py-2 bg-blue-600 text-white rounded-md font-medium hover:bg-blue-700 transition-colors focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {saving ? "Saving..." : "Save Changes"}
-              </button>
-            </div>
+              return (
+                <Input
+                  key={field}
+                  type="text"
+                  name={field}
+                  label={fieldLabel(field)}
+                  value={formData[field] || ""}
+                  onChange={handleChange}
+                />
+              );
+            })}
+
+          <Input
+            type="password"
+            label="New password (optional)"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            hint="Leave blank to keep the current password."
+          />
+        </div>
+
+        {formData.role && (
+          <div className="mt-4 flex items-center gap-3 border-t border-white/[0.06] pt-4">
+            <span className="text-label text-ink-muted">Role:</span>
+            <Badge tone="accent" uppercase size="md">
+              {formData.role}
+            </Badge>
+            <span className="text-caption text-ink-subtle">
+              Roles are managed by the backend and are read-only here.
+            </span>
           </div>
+        )}
+      </Panel>
+
+      {/* Actions */}
+      <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-4 sm:flex-row sm:justify-between">
+        <Button variant="secondary" onClick={() => navigate("/admin/users")}>
+          Cancel
+        </Button>
+
+        <div className="flex flex-col gap-3 sm:flex-row">
+          <Button variant="danger" onClick={handleDelete}>
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            Delete User
+          </Button>
+
+          <Button onClick={handleUpdate} disabled={saving} loading={saving}>
+            {saving ? (
+              "Saving..."
+            ) : (
+              <>
+                <Save className="h-4 w-4" aria-hidden="true" />
+                Save Changes
+              </>
+            )}
+          </Button>
         </div>
       </div>
     </div>
