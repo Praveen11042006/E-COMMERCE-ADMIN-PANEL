@@ -15,6 +15,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByEmail(String email);
     boolean existsByEmailIgnoreCaseAndIdNot(String email, Long id);
 
+    /** Used by the first-admin bootstrap to prove no administrator exists yet. */
+    long countByRole(Role role);
+
     /**
      * Phase 10C: paginated user list with server-side search / role filter.
      *
