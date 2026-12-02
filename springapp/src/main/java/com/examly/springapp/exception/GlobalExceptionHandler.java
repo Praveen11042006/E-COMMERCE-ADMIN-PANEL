@@ -32,6 +32,19 @@ public class GlobalExceptionHandler {
         public DuplicateEmailException() { super("Email already exists"); }
     }
 
+    /**
+     * 409 — an idempotency key is already bound to another payment request.
+     *
+     * <p>Deliberately carries no payment detail: the caller learns only that the
+     * key is in use, never another order's payment id, amount, transaction
+     * reference or invoice number.
+     */
+    public static class IdempotencyConflictException extends RuntimeException {
+        public IdempotencyConflictException() {
+            super("Idempotency key is already in use");
+        }
+    }
+
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<Map<String, String>> handleNotFound(ResourceNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("message", ex.getMessage()));
@@ -40,6 +53,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DuplicateEmailException.class)
     public ResponseEntity<Map<String, String>> handleDuplicateEmail(DuplicateEmailException ex) {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Email already exists"));
+    }
+
+    /** 409 — a replayed idempotency key belongs to another order, or lost a race. */
+    @ExceptionHandler(IdempotencyConflictException.class)
+    public ResponseEntity<Map<String, String>> handleIdempotencyConflict(IdempotencyConflictException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", ex.getMessage()));
     }
 
     /** 403 — authenticated but not allowed. */
