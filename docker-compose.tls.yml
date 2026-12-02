@@ -1,0 +1,42 @@
+# ---------------------------------------------------------------------------
+# Phase 23-E: OPTIONAL TLS overlay for the local/self-hosted stack.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+#
+# This file only changes configuration. It was never started in this phase and
+# no certificate is provided by the repository: TLS is PREPARED, NOT VERIFIED.
+#
+# Required environment (see docs/DEPLOYMENT_RUNBOOK.md):
+#   TLS_DOMAIN     public DNS name the certificate was issued for
+#   TLS_CERT_DIR   host directory containing fullchain.pem and privkey.pem
+#
+# The certificates are mounted read-only; nginx regenerates the config from the
+# template at container start using the official image's envsubst step.
+# ---------------------------------------------------------------------------
+name: ecom-almostdone
+
+services:
+  frontend:
+    # Phase 23-FINAL-FIX (L-2): Compose MERGES sequences by appending, so a
+    # plain `ports:` list here would keep the base file's "${FRONTEND_PORT}:80"
+    # mapping and publish host port 3000 as well. `!override` replaces the base
+    # list outright: the TLS stack exposes 80 (ACME + HTTP->HTTPS redirect, with
+    # /healthz exempt) and 443 only.
+    # Requires Docker Compose >= 2.24.4 (validated with Compose v5.7.1 via
+    # `docker compose config`).
+    ports: !override
+      - "${FRONTEND_HTTP_PORT:-80}:80"
+      - "${FRONTEND_HTTPS_PORT:-443}:443"
+    environment:
+      TLS_DOMAIN: ${TLS_DOMAIN:?set TLS_DOMAIN (the certificate's DNS name)}
+    volumes:
+      # Rendered into /etc/nginx/conf.d/default.conf by the nginx entrypoint.
+      - ./deploy/nginx/ecom-tls.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_CERT_DIR:?set TLS_CERT_DIR (directory with fullchain.pem and privkey.pem)}:/etc/nginx/certs:ro
+    healthcheck:
+      # The HTTP health probe is deliberately exempt from the HTTPS redirect.
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
