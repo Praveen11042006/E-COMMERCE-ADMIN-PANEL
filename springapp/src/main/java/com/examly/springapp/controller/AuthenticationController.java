@@ -8,6 +8,8 @@ import com.examly.springapp.repository.UserRepository;
 import com.examly.springapp.service.AuditService;
 import com.examly.springapp.utils.JwtUtil;
 import com.examly.springapp.utils.LoginRateLimiter;
+import com.examly.springapp.utils.TokenRevocationService;
+import com.examly.springapp.utils.ClientIpResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -42,14 +44,20 @@ public class AuthenticationController {
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
     private final LoginRateLimiter loginRateLimiter;
+    private final TokenRevocationService tokenRevocationService;
+    private final ClientIpResolver clientIpResolver;
 
     public AuthenticationController(JwtUtil jwtUtil, UserRepository userRepository, PasswordEncoder passwordEncoder,
-                                    AuditService auditService, LoginRateLimiter loginRateLimiter) {
+                                    AuditService auditService, LoginRateLimiter loginRateLimiter,
+                                    TokenRevocationService tokenRevocationService,
+                                    ClientIpResolver clientIpResolver) {
         this.jwtUtil = jwtUtil;
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.auditService = auditService;
         this.loginRateLimiter = loginRateLimiter;
+        this.tokenRevocationService = tokenRevocationService;
+        this.clientIpResolver = clientIpResolver;
     }
 
     /**
@@ -63,7 +71,9 @@ public class AuthenticationController {
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginRequest loginRequest, HttpServletRequest request) {
         String email = loginRequest.getEmail() != null ? loginRequest.getEmail() : "";
-        String clientIp = request.getRemoteAddr() != null ? request.getRemoteAddr() : "unknown";
+        // Phase 23-FIX (M5): X-Forwarded-For is honoured only from a configured
+        // trusted proxy; a direct client cannot pick its own throttling bucket.
+        String clientIp = clientIpResolver.resolve(request);
         String emailKey = "email:" + email.trim().toLowerCase();
         String ipKey = "ip:" + clientIp;
 
@@ -110,6 +120,33 @@ public class AuthenticationController {
             "name", user.getName() != null ? user.getName() : "",
             "email", user.getEmail()
         ));
+    }
+
+    /**
+     * Phase 23-C: revokes the presented token.
+     *
+     * <p>The JWT is stateless, so there is no server-side session to destroy;
+     * the token id is recorded in a bounded deny-list until its natural expiry
+     * and {@link com.examly.springapp.utils.JwtAuthFilter} then refuses it.
+     * Repeating the call is harmless and always answers 200, including for an
+     * already revoked or malformed token (nothing is leaked either way).
+     */
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        if (authHeader != null && authHeader.startsWith("Bearer ")) {
+            String token = authHeader.substring(7);
+            if (jwtUtil.validateToken(token)) {
+                String tokenId = jwtUtil.extractTokenId(token);
+                Long expiresAt = jwtUtil.extractExpirationMillis(token);
+                if (tokenId != null && expiresAt != null) {
+                    tokenRevocationService.revoke(tokenId, expiresAt);
+                }
+                auditService.log(jwtUtil.extractEmail(token), "LOGOUT", "User",
+                        jwtUtil.extractUserId(token), "SUCCESS", "Token revoked");
+            }
+        }
+        return ResponseEntity.ok(Map.of("message", "Logged out"));
     }
 
     /**

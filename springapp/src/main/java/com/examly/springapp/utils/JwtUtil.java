@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import java.security.Key;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtUtil {
@@ -39,6 +40,9 @@ public class JwtUtil {
 
     public String generateToken(String email, String role, Long userId) {
         return Jwts.builder()
+                // Phase 23-C: a unique id per token lets a logout revoke exactly
+                // this token without keeping any session state.
+                .setId(UUID.randomUUID().toString())
                 .setSubject(email)
                 .setIssuer(ISSUER)
                 .claim("role", role)
@@ -62,6 +66,17 @@ public class JwtUtil {
         if (userId instanceof Integer) return ((Integer) userId).longValue();
         if (userId instanceof Long) return (Long) userId;
         return null;
+    }
+
+    /** Unique token id ({@code jti}) used by the revocation list, or null. */
+    public String extractTokenId(String token) {
+        return getClaims(token).getId();
+    }
+
+    /** Epoch millis at which the token expires naturally. */
+    public Long extractExpirationMillis(String token) {
+        Date expiration = getClaims(token).getExpiration();
+        return expiration == null ? null : expiration.getTime();
     }
 
     public boolean validateToken(String token) {

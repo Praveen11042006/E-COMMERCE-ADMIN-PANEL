@@ -9,6 +9,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -61,10 +62,16 @@ public class SecurityHeadersAndCorsTest {
                 .andExpect(status().isOk())
                 .andExpect(header().doesNotExist("Strict-Transport-Security"));
 
-        // Simulated HTTPS request: HSTS must be present.
+        // Simulated HTTPS request: HSTS must be present, and it must match the
+        // cautious nginx policy (Phase 23-FINAL-FIX / M-1). A one-year lifetime
+        // or includeSubDomains would be a policy mismatch with
+        // deploy/nginx/ecom-tls.conf.template.
         mockMvc.perform(get("/api/products").secure(true))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=31536000")));
+                .andExpect(header().string("Strict-Transport-Security", containsString("max-age=300")))
+                .andExpect(header().string("Strict-Transport-Security", not(containsString("31536000"))))
+                .andExpect(header().string("Strict-Transport-Security", not(containsString("includeSubDomains"))))
+                .andExpect(header().string("Strict-Transport-Security", not(containsString("preload"))));
     }
 
     @Test

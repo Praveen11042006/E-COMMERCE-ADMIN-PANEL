@@ -50,6 +50,16 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // Public auth endpoints
                 .requestMatchers("/auth/login", "/auth/register").permitAll()
+                // Phase 23-C: logout is idempotent and must stay reachable even
+                // when the presented token is already revoked or expired, otherwise
+                // a client could never clear a stale session. It mutates nothing
+                // beyond recording the token id as revoked when the token is valid.
+                .requestMatchers(HttpMethod.POST, "/auth/logout").permitAll()
+                // Phase 23-D: the provider webhook is authenticated by its HMAC
+                // signature (header), not by a JWT, so it must precede the
+                // authenticated /api/payments/** rule. It is inert (503) unless a
+                // shared secret is configured.
+                .requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll()
                 // Actuator health probe: exposed only as /actuator/health and it must
                 // stay reachable unauthenticated for container/orchestrator checks.
                 .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**").permitAll()
@@ -86,6 +96,13 @@ public class SecurityConfig {
             // - Referrer-Policy: avoid leaking URLs (order ids etc.) to third parties.
             // - Permissions-Policy: deny powerful browser features to any page rendering API data.
             // - HSTS: written by Spring ONLY on HTTPS requests, so plain-HTTP localhost dev is unaffected.
+            //   Phase 23-FINAL-FIX (M-1): matches the cautious nginx policy exactly
+            //   (max-age=300, no includeSubDomains, no preload). A longer lifetime or
+            //   includeSubDomains here would be forwarded by the proxy alongside
+            //   nginx's header and, because browsers take the maximum max-age, would
+            //   silently override the deliberate five-minute value.
+            //   NOTE: Spring's HstsHeaderWriter defaults includeSubDomains to TRUE, so
+            //   it must be disabled explicitly — merely omitting it is not enough.
             // - CSP: this API serves JSON only (the React SPA is served separately), so a strict
             //   'default-src none' policy cannot break the frontend while locking down any
             //   accidental HTML rendering of API responses.
@@ -93,7 +110,9 @@ public class SecurityConfig {
                 .contentTypeOptions(Customizer.withDefaults())
                 .frameOptions(frame -> frame.deny())
                 .referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
-                .httpStrictTransportSecurity(hsts -> hsts.includeSubDomains(true).maxAgeInSeconds(31536000))
+                .httpStrictTransportSecurity(hsts -> hsts
+                    .maxAgeInSeconds(300)
+                    .includeSubDomains(false))
                 .contentSecurityPolicy(csp -> csp.policyDirectives("default-src 'none'; frame-ancestors 'none'; base-uri 'none'"))
                 // NOTE: permissionsPolicy() must be last — it returns the nested
                 // PermissionsPolicyConfig, not HeadersConfigurer, ending the chain.
